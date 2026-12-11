@@ -124,11 +124,10 @@ function App() {
   const [editingGoalId, setEditingGoalId] = useState<number | null>(null)
   const [editingEventId, setEditingEventId] = useState<number | null>(null)
   const [keyboardTaskId, setKeyboardTaskId] = useState<number | null>(null)
+  const [keyboardEventId, setKeyboardEventId] = useState<number | null>(null)
   const [expandedGoalIds, setExpandedGoalIds] = useState<number[]>([])
   const taskRowRefs = useRef(new Map<number, HTMLDivElement>())
   const previousTaskPositions = useRef(new Map<number, number>())
-  const eventListRef = useRef<HTMLDivElement>(null)
-  const upcomingEventsRef = useRef<HTMLElement>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showHomeCustomize, setShowHomeCustomize] = useState(false)
@@ -149,9 +148,6 @@ function App() {
   const upcomingEvents = events
     .filter((item) => new Date(item.startsAt).getTime() > currentTime)
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
-  const pastEvents = events
-    .filter((item) => new Date(item.startsAt).getTime() <= currentTime)
-    .sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime())
   const openCalendarEvents = openCalendarDate
     ? events.filter((item) => item.startsAt.slice(0, 10) === openCalendarDate)
       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
@@ -209,7 +205,8 @@ function App() {
       }
 
       const onActionControl = target instanceof HTMLElement && target.closest('button, a, [role="button"]')
-      if (onActionControl && !['Escape', '?', '/'].includes(event.key)) return
+      const eventShortcut = activeView === 'Events' && ['j', 'k', 'arrowdown', 'arrowup', 'e', 'delete'].includes(key)
+      if (onActionControl && !['Escape', '?', '/'].includes(event.key) && !eventShortcut) return
 
       if (event.key === 'Escape') {
         setShowTaskForm(false)
@@ -217,6 +214,7 @@ function App() {
         setShowEventForm(false)
         setShowSearch(false)
         setShowSettings(false)
+        setOpenCalendarDate(null)
         setEditingTaskId(null)
         setEditingGoalId(null)
         setEditingEventId(null)
@@ -239,6 +237,46 @@ function App() {
         setShowGoalForm(true)
       } else if (key === 'v') {
         setActiveView('Events')
+      } else if ((key === 'j' || key === 'k' || event.key === 'ArrowDown' || event.key === 'ArrowUp') && activeView === 'Events') {
+        const keyboardEvents = eventsView === 'List'
+          ? events.filter((item) => new Date(item.startsAt).getTime() > currentTime)
+            .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
+          : [...events].sort((a, b) => {
+          const aTime = new Date(a.startsAt).getTime()
+          const bTime = new Date(b.startsAt).getTime()
+          const aUpcoming = aTime > currentTime
+          const bUpcoming = bTime > currentTime
+          if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1
+          return aUpcoming ? aTime - bTime : bTime - aTime
+        })
+        if (keyboardEvents.length) {
+          const currentIndex = keyboardEvents.findIndex((item) => item.id === keyboardEventId)
+          const nextEvent = key === 'j' || event.key === 'ArrowDown'
+          const nextIndex = currentIndex < 0
+            ? (nextEvent ? 0 : keyboardEvents.length - 1)
+            : Math.min(keyboardEvents.length - 1, Math.max(0, currentIndex + (nextEvent ? 1 : -1)))
+          event.preventDefault()
+          const selectedEvent = keyboardEvents[nextIndex]
+          setKeyboardEventId(selectedEvent.id)
+          if (eventsView === 'Calendar') {
+            const date = new Date(selectedEvent.startsAt)
+            setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1))
+            setOpenCalendarDate(toLocalDateKey(date))
+          }
+        }
+      } else if (activeView === 'Events' && (event.key === 'Enter' || key === 'e') && keyboardEventId !== null) {
+        const selectedEvent = events.find((item) => item.id === keyboardEventId)
+        if (selectedEvent) {
+          event.preventDefault()
+          setOpenCalendarDate(null)
+          setEditingEventId(selectedEvent.id)
+          setEventDraft({ title: selectedEvent.title, startsAt: selectedEvent.startsAt, location: selectedEvent.location, notes: selectedEvent.notes })
+          setShowEventForm(true)
+        }
+      } else if (activeView === 'Events' && event.key === 'Delete' && keyboardEventId !== null) {
+        event.preventDefault()
+        setEvents((items) => items.filter((item) => item.id !== keyboardEventId))
+        setKeyboardEventId(null)
       } else if ((key === 'j' || key === 'k' || event.key === 'ArrowDown' || event.key === 'ArrowUp') && (activeView === 'Today' || activeView === 'Tasks')) {
         const visibleTasks = tasks.filter((task) => activeView === 'Today'
           ? task.today
@@ -280,7 +318,7 @@ function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeView, keyboardTaskId, search, setTasks, taskFilter, tasks, timerPaused, timerRunning])
+  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, search, setEvents, setTasks, taskFilter, tasks, timerPaused, timerRunning])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -291,6 +329,15 @@ function App() {
     if (keyboardTaskId === null || (activeView !== 'Today' && activeView !== 'Tasks')) return
     document.getElementById(`task-row-${keyboardTaskId}`)?.focus()
   }, [keyboardTaskId, activeView])
+
+  useEffect(() => {
+    if (keyboardEventId === null || activeView !== 'Events') return
+    const selectedEvent = events.find((item) => item.id === keyboardEventId)
+    if (!selectedEvent) return
+    if (eventsView === 'List' || openCalendarDate === toLocalDateKey(new Date(selectedEvent.startsAt))) {
+      document.getElementById(`event-row-${keyboardEventId}`)?.focus()
+    }
+  }, [activeView, events, eventsView, keyboardEventId, openCalendarDate])
 
   useLayoutEffect(() => {
     if (activeView !== 'Today') return
@@ -316,14 +363,6 @@ function App() {
       }
     }
   }, [tasks, activeView])
-
-  useLayoutEffect(() => {
-    if (activeView !== 'Events' || eventsView !== 'List' || !upcomingEvents.length) return
-    const list = eventListRef.current
-    const upcoming = upcomingEventsRef.current
-    if (!list || !upcoming) return
-    list.scrollTop += upcoming.getBoundingClientRect().top - list.getBoundingClientRect().top
-  }, [activeView, events, eventsView, upcomingEvents.length])
 
   const sortTasks = (items: Task[]) => [...items].sort((a, b) => Number(a.done) - Number(b.done))
   const todayTasks = sortTasks(tasks.filter((task) => task.today))
@@ -489,6 +528,8 @@ function App() {
   const monthStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1)
   const daysInCalendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate()
   const calendarCellCount = Math.ceil((monthStart.getDay() + daysInCalendarMonth) / 7) * 7
+  const calendarWeekCount = calendarCellCount / 7
+  const calendarPreviewLimit = 2
   const calendarCells = Array.from({ length: calendarCellCount }, (_, index) => index < monthStart.getDay() || index >= monthStart.getDay() + daysInCalendarMonth ? null : index - monthStart.getDay() + 1)
   const lastSevenDateKeys = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(currentTime)
@@ -517,11 +558,22 @@ function App() {
   const hasHomeLeftWidgets = homeWidgets.progress || homeWidgets.tasks
   const hasHomeRightWidgets = homeWidgets.focus || homeWidgets.productiveTime || homeWidgets.events
   const homeLayoutClass = !hasHomeLeftWidgets ? 'right-only' : !hasHomeRightWidgets ? 'left-only' : ''
-  const removeEvent = (id: number) => setEvents((items) => items.filter((item) => item.id !== id))
+  const removeEvent = (id: number) => {
+    setEvents((items) => items.filter((item) => item.id !== id))
+    if (keyboardEventId === id) setKeyboardEventId(null)
+  }
   const renderEventCard = (item: EventItem) => {
     const date = new Date(item.startsAt)
     const isPast = date.getTime() <= currentTime
-    return <article className={isPast ? 'event-card past' : 'event-card'} key={item.id}>
+    return <article
+      id={`event-row-${item.id}`}
+      data-event-id={item.id}
+      tabIndex={0}
+      aria-label={`${item.title}, ${isPast ? 'past' : 'upcoming'}. Press Enter or E to edit.`}
+      onFocus={() => setKeyboardEventId(item.id)}
+      className={`event-card${isPast ? ' past' : ''}${keyboardEventId === item.id ? ' keyboard-selected' : ''}`}
+      key={item.id}
+    >
       <div className="event-date-block">
         <span>{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
         <strong>{date.toLocaleDateString('en-US', { day: '2-digit' })}</strong>
@@ -541,7 +593,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${activeView === 'Events' && eventsView === 'Calendar' ? ' calendar-app-shell' : ''}`}>
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Check size={15} strokeWidth={3} /></div><span>{workspaceName}</span></div>
         <nav className="main-nav" aria-label="Main navigation">
@@ -562,7 +614,7 @@ function App() {
         </div>
       </aside>
 
-      <main className="main">
+      <main className={activeView === 'Events' && eventsView === 'Calendar' ? 'main calendar-main' : 'main'}>
         {activeView === 'Today' && (
           <>
             <header className="topbar">
@@ -664,7 +716,7 @@ function App() {
         )}
 
         {activeView === 'Events' && (
-          <section className="view-page events-page">
+          <section className={`view-page events-page${eventsView === 'Calendar' ? ' calendar-mode' : ''}`}>
             <header className="page-header">
               <div><p className="eyebrow">Your calendar</p><h1>Events</h1></div>
               <button className="primary-button" onClick={startNewEvent}><Plus size={16} /> New event</button>
@@ -675,22 +727,15 @@ function App() {
                 <button className={eventsView === 'Calendar' ? 'active' : ''} onClick={() => setEventsView('Calendar')}>Calendar</button>
               </div>
             </div>
-            {eventsView === 'List' && (events.length ? (
-              <div className={pastEvents.length && upcomingEvents.length ? 'event-list-scroll has-past-and-upcoming' : 'event-list-scroll'} ref={eventListRef}>
-                {pastEvents.length > 0 && <section className="event-list-group past-events-group">
-                  <header className="event-list-heading"><h2>Past events</h2><span>{pastEvents.length}</span></header>
-                  <div className="event-list">{pastEvents.map(renderEventCard)}</div>
-                </section>}
-                {upcomingEvents.length > 0 && <section className="event-list-group upcoming-events-group" ref={upcomingEventsRef}>
-                  <header className="event-list-heading"><h2>Upcoming events</h2><span>{upcomingEvents.length}</span></header>
-                  <div className="event-list">{upcomingEvents.map(renderEventCard)}</div>
-                </section>}
+            {eventsView === 'List' && (upcomingEvents.length ? (
+              <div className="event-list">
+                {upcomingEvents.map(renderEventCard)}
               </div>
             ) : (
               <div className="events-empty">
                 <CalendarDays size={26} />
-                <h2>No events scheduled</h2>
-                <p>Add events to keep track of what’s ahead.</p>
+                <h2>{events.length ? 'No upcoming events' : 'No events scheduled'}</h2>
+                <p>{events.length ? 'Past events are available in Calendar view.' : 'Add events to keep track of what’s ahead.'}</p>
                 <button className="primary-button" onClick={startNewEvent}><Plus size={15} /> Add your first event</button>
               </div>
             ))}
@@ -699,12 +744,12 @@ function App() {
                 <header className="calendar-header">
                   <div><h2>{calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</h2><span>{events.length} total events</span></div>
                   <div className="calendar-nav">
-                    <button className="secondary-button" aria-label="Previous month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft size={16} /></button>
-                    <button className="secondary-button" onClick={() => { const today = new Date(); setCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1)) }}>Today</button>
-                    <button className="secondary-button" aria-label="Next month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight size={16} /></button>
+                    <button className="secondary-button calendar-step-button" aria-label="Previous month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft size={16} /></button>
+                    <button className="secondary-button today-button" onClick={() => { const today = new Date(); setCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1)) }}>Today</button>
+                    <button className="secondary-button calendar-step-button" aria-label="Next month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight size={16} /></button>
                   </div>
                 </header>
-                <div className="calendar-grid" role="grid" aria-label={calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}>
+                <div className="calendar-grid" role="grid" aria-label={calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} style={{ gridTemplateRows: `24px repeat(${calendarWeekCount}, minmax(0, 1fr))` }}>
                   {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <span className="calendar-weekday" key={day}>{day}</span>)}
                   {calendarCells.map((day, index) => {
                     if (day === null) return <span className="calendar-day empty" key={`empty-${index}`} />
@@ -714,16 +759,15 @@ function App() {
                       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
                     const today = dateKey === toLocalDateKey(new Date(currentTime))
                     return <div role="gridcell" aria-label={`${date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${dayEvents.length ? `, ${dayEvents.length} events` : ''}`} className={`calendar-day${today ? ' today' : ''}${dayEvents.length ? ' has-events' : ''}`} key={dateKey}>
-                      {dayEvents.length
-                        ? <button className="calendar-day-number" onClick={() => setOpenCalendarDate(dateKey)}>{day}</button>
-                        : <span className="calendar-day-number">{day}</span>}
-                      <div className="calendar-day-events">{dayEvents.slice(0, 3).map((item) => {
+                      <button className="calendar-day-number" onClick={() => { setKeyboardEventId(dayEvents[0]?.id ?? null); setOpenCalendarDate(dateKey) }}>{day}</button>
+                      <div className="calendar-day-events">{dayEvents.slice(0, calendarPreviewLimit).map((item) => {
                         const eventDate = new Date(item.startsAt)
-                        return <button className="calendar-event-chip" key={item.id} title={item.title} onClick={() => setOpenCalendarDate(dateKey)}>
+                        const past = eventDate.getTime() <= currentTime
+                        return <button className={past ? 'calendar-event-chip past' : 'calendar-event-chip'} key={item.id} title={item.title} onFocus={() => setKeyboardEventId(item.id)} onClick={() => { setKeyboardEventId(item.id); setOpenCalendarDate(dateKey) }}>
                           <time>{eventDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</time><span>{item.title}</span>
                         </button>
                       })}</div>
-                      {dayEvents.length > 3 && <button className="calendar-more-events" onClick={() => setOpenCalendarDate(dateKey)}>+{dayEvents.length - 3} more</button>}
+                      {dayEvents.length > calendarPreviewLimit && <button className="calendar-more-events" onClick={() => setOpenCalendarDate(dateKey)}>+{dayEvents.length - calendarPreviewLimit} more</button>}
                     </div>
                   })}
                 </div>
@@ -822,7 +866,15 @@ function App() {
           </header>
           <div className="calendar-popup-event-list">{openCalendarEvents.map((item) => {
             const date = new Date(item.startsAt)
-            return <article className="calendar-popup-event" key={item.id}>
+            return <article
+              id={`event-row-${item.id}`}
+              data-event-id={item.id}
+              tabIndex={0}
+              aria-label={`${item.title}. Press Enter or E to edit.`}
+              onFocus={() => setKeyboardEventId(item.id)}
+              className={`calendar-popup-event${keyboardEventId === item.id ? ' keyboard-selected' : ''}`}
+              key={item.id}
+            >
               <time dateTime={item.startsAt}>{date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</time>
               <div><h3>{item.title}</h3>{item.location && <span>{item.location}</span>}{item.notes && <p>{item.notes}</p>}</div>
               <div className="event-actions">
@@ -830,7 +882,7 @@ function App() {
                 <button className="delete-button" onClick={() => removeEvent(item.id)} aria-label={`Delete ${item.title}`}><Trash2 size={14} /></button>
               </div>
             </article>
-          })}</div>
+          })}{!openCalendarEvents.length && <div className="calendar-popup-empty">No events scheduled for this date.</div>}</div>
         </section>
       </div>}
       {showSearch && <div className="modal-backdrop" onMouseDown={() => setShowSearch(false)}><div className="modal search-modal" onMouseDown={(event) => event.stopPropagation()}><div className="modal-search"><Search size={17} /><input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tasks and goals" /><button onClick={() => setShowSearch(false)}><X size={16} /></button></div><div className="search-results">{searchResults.length ? searchResults.map((result) => <button key={result} onClick={() => { setShowSearch(false); setActiveView(goals.some((goal) => goal.title === result) ? 'Goals' : 'Tasks') }}>{result}</button>) : <span>No results found</span>}</div></div></div>}
@@ -857,8 +909,10 @@ function App() {
               <div><span>Open Events</span><kbd>V</kbd></div>
               <div><span>New event</span><kbd>⌘ / Ctrl + Shift + E</kbd></div>
               <div><span>Next / previous task</span><kbd>J / K · ↓ / ↑</kbd></div>
-              <div><span>Complete selected task</span><kbd>Enter</kbd></div>
-              <div><span>Edit selected task</span><kbd>E</kbd></div>
+              <div><span>Next / previous event</span><kbd>J / K · ↓ / ↑</kbd></div>
+              <div><span>Complete task / edit event</span><kbd>Enter</kbd></div>
+              <div><span>Edit selected task or event</span><kbd>E</kbd></div>
+              <div><span>Delete selected event</span><kbd>Delete</kbd></div>
               <div><span>Show shortcut help</span><kbd>?</kbd></div>
               <div><span>Close open panels</span><kbd>Esc</kbd></div>
             </div>

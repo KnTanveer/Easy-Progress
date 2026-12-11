@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Clock3,
-  LayoutGrid, ListChecks, Moon, Pause, Pencil, Play, Plus, Search, Settings, SlidersHorizontal, Sun,
+  LayoutGrid, ListChecks, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
   Target, Trash2, X,
 } from 'lucide-react'
 import './App.css'
 
 type Priority = 'High' | 'Medium' | 'Low'
+type ThemePreference = 'light' | 'dark' | 'auto'
 const goalCategories = ['Learning', 'Education', 'Career', 'Fitness', 'Personal'] as const
 type Task = { id: number; title: string; category: string; duration: number; done: boolean; completedAt?: string; priority: Priority; today: boolean }
 type TaskDraft = { title: string; category: string; duration: number; priority: Priority }
@@ -111,7 +112,11 @@ function App() {
   const [profileName, setProfileName] = useStoredState('ep-profile-name', 'Tanveer')
   const [workspaceName, setWorkspaceName] = useStoredState('ep-workspace-name', 'Personal workspace')
   const [homeWidgets, setHomeWidgets] = useStoredState<HomeWidgets>('ep-home-widgets', defaultHomeWidgets)
-  const [theme, setTheme] = useStoredState<'light' | 'dark'>('ep-theme', 'light')
+  const [theme, setTheme] = useStoredState<ThemePreference>('ep-theme', 'light')
+  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() => (
+    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  ))
+  const resolvedTheme = theme === 'auto' ? systemTheme : theme
   const [accent, setAccent] = useStoredState<'Blue' | 'Green' | 'Purple' | 'Amber'>('ep-accent', 'Blue')
   const [timerRunning, setTimerRunning] = useState(false)
   const [timerPaused, setTimerPaused] = useState(false)
@@ -130,7 +135,6 @@ function App() {
   const previousTaskPositions = useRef(new Map<number, number>())
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
-  const [showHomeCustomize, setShowHomeCustomize] = useState(false)
   const [search, setSearch] = useState('')
   const [taskFilter, setTaskFilter] = useState<'All' | 'Today' | 'Backlog' | 'Completed'>('All')
   const [goalCategoryFilter, setGoalCategoryFilter] = useState<string>('All')
@@ -320,10 +324,25 @@ function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, search, setEvents, setTasks, taskFilter, tasks, timerPaused, timerRunning])
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme
     document.documentElement.dataset.accent = accent.toLowerCase()
-  }, [theme, accent])
+  }, [resolvedTheme, accent])
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-color-scheme: dark)')
+    const updateSystemTheme = () => setSystemTheme(preference.matches ? 'dark' : 'light')
+    updateSystemTheme()
+    preference.addEventListener('change', updateSystemTheme)
+    return () => preference.removeEventListener('change', updateSystemTheme)
+  }, [])
+
+  useEffect(() => {
+    if (!showSettings) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [showSettings])
 
   useEffect(() => {
     if (keyboardTaskId === null || (activeView !== 'Today' && activeView !== 'Tasks')) return
@@ -605,12 +624,12 @@ function App() {
         </nav>
         <div className="sidebar-bottom">
           <button className="nav-item" onClick={() => { setShowSearch(true); setSearch('') }}><Search size={17} /><span>Search</span><kbd>Ctrl K</kbd></button>
-          <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
-            {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
-            <span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
+          <button className="nav-item theme-toggle" onClick={() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light')}>
+            {resolvedTheme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+            <span>{resolvedTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
           </button>
           <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
-          <button className="profile" onClick={() => setShowSettings(true)}><div className="avatar">{profileName.trim().charAt(0).toUpperCase() || 'U'}</div><div className="profile-copy"><strong>{profileName}</strong><span>{workspaceName}</span></div><ChevronDown size={14} /></button>
+          <button className="profile" onClick={() => setShowSettings(true)}><div className="profile-copy"><strong>{profileName}</strong><span>{workspaceName}</span></div><ChevronDown size={14} /></button>
         </div>
       </aside>
 
@@ -620,15 +639,10 @@ function App() {
             <header className="topbar">
               <div><p className="eyebrow">{todayLabel}</p><h1>Good afternoon, {profileName}</h1></div>
               <div className="home-header-actions">
-                <button className={showHomeCustomize ? 'secondary-button active' : 'secondary-button'} aria-expanded={showHomeCustomize} onClick={() => setShowHomeCustomize((visible) => !visible)}><SlidersHorizontal size={15} /> Customize</button>
                 <button className="icon-button" aria-label="Profile and settings" onClick={() => setShowSettings(true)}><CircleUserRound size={20} /></button>
               </div>
             </header>
-            {showHomeCustomize && <section className="home-customizer">
-              <div><h2>Home widgets</h2><p>Choose what appears on your home page. Your choices are saved automatically.</p></div>
-              <div className="home-widget-options">{homeWidgetOptions.map((widget) => <label key={widget.key}><input type="checkbox" checked={homeWidgets[widget.key]} onChange={(event) => setHomeWidgets({ ...homeWidgets, [widget.key]: event.target.checked })} />{widget.label}</label>)}</div>
-            </section>}
-            {!hasHomeLeftWidgets && !hasHomeRightWidgets && <div className="home-widgets-empty"><p>All widgets are hidden.</p><button className="text-button" onClick={() => setShowHomeCustomize(true)}>Choose widgets to show</button></div>}
+            {!hasHomeLeftWidgets && !hasHomeRightWidgets && <div className="home-widgets-empty"><p>All widgets are hidden.</p><button className="text-button" onClick={() => setShowSettings(true)}>Choose widgets in Settings</button></div>}
             <div className={`dashboard-grid ${homeLayoutClass}`}>
               <section className="left-column">
                 {homeWidgets.progress && <div className="progress-card">
@@ -886,15 +900,26 @@ function App() {
         </section>
       </div>}
       {showSearch && <div className="modal-backdrop" onMouseDown={() => setShowSearch(false)}><div className="modal search-modal" onMouseDown={(event) => event.stopPropagation()}><div className="modal-search"><Search size={17} /><input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tasks and goals" /><button onClick={() => setShowSearch(false)}><X size={16} /></button></div><div className="search-results">{searchResults.length ? searchResults.map((result) => <button key={result} onClick={() => { setShowSearch(false); setActiveView(goals.some((goal) => goal.title === result) ? 'Goals' : 'Tasks') }}>{result}</button>) : <span>No results found</span>}</div></div></div>}
-      {showSettings && <div className="modal-backdrop" onMouseDown={() => setShowSettings(false)}>
+      {showSettings && <div className="modal-backdrop settings-overlay" onMouseDown={() => setShowSettings(false)}>
         <div className="modal settings-modal" onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-header"><h2>Settings</h2><button onClick={() => setShowSettings(false)}><X size={16} /></button></div>
           <label>Display name<input value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label>
           <label>Workspace name<input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} /></label>
-          <label>Appearance<div className="appearance-options"><button className={theme === 'light' ? 'active' : ''} onClick={() => setTheme('light')}><Sun size={14} />Light</button><button className={theme === 'dark' ? 'active' : ''} onClick={() => setTheme('dark')}><Moon size={14} />Dark</button></div></label>
+          <div className="settings-appearance">
+            <span>Appearance</span>
+            <div className="appearance-options" role="group" aria-label="Appearance">
+            <button className={theme === 'light' ? 'active' : ''} aria-label="Light theme" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={14} />Light</button>
+            <button className={theme === 'dark' ? 'active' : ''} aria-label="Dark theme" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={14} />Dark</button>
+            <button className={theme === 'auto' ? 'active' : ''} aria-label="Auto theme" aria-pressed={theme === 'auto'} title="Follows your system appearance" onClick={() => setTheme('auto')}><Monitor size={14} />Auto</button>
+            </div>
+          </div>
           <label>Color scheme<div className="scheme-options">{(['Blue', 'Green', 'Purple', 'Amber'] as const).map((color) => <button key={color} className={accent === color ? `scheme active ${color.toLowerCase()}` : `scheme ${color.toLowerCase()}`} onClick={() => setAccent(color)} aria-label={`${color} color scheme`} title={color} />)}</div></label>
+          <section className="settings-widget-section" aria-labelledby="settings-home-widgets-title">
+            <div className="settings-widget-heading"><h3 id="settings-home-widgets-title">Home widgets</h3><p>Choose which sections appear on your Home page.</p></div>
+            <div className="settings-widget-options">{homeWidgetOptions.map((widget) => <label key={widget.key}><input type="checkbox" checked={homeWidgets[widget.key]} onChange={(event) => setHomeWidgets({ ...homeWidgets, [widget.key]: event.target.checked })} /><span>{widget.label}</span></label>)}</div>
+          </section>
           <label>Daily available time<strong>{formatDuration(capacity)}</strong></label>
-          <input type="range" min="60" max="360" step="30" value={capacity} onChange={(event) => setCapacity(Number(event.target.value))} />
+          <input type="range" min="60" max="360" step="30" value={capacity} style={{ '--range-progress': `${Math.round(((capacity - 60) / 300) * 100)}%` } as CSSProperties} onChange={(event) => setCapacity(Number(event.target.value))} />
           <section className="keyboard-help">
             <h3>Keyboard shortcuts</h3>
             <div className="shortcut-list">

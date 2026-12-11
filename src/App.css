@@ -532,3 +532,206 @@
   .modal { width: calc(100vw - 32px); }
   .focus-large-time { font-size: 42px; }
 }
+
+.profile {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.edit-button,
+.row-actions,
+.goal-actions .goal-edit,
+.goal-actions .goal-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.edit-button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 5px;
+  color: #737985;
+  background: transparent;
+}
+
+.edit-button:hover,
+.goal-actions .goal-edit:hover,
+.goal-actions .goal-delete:hover {
+  color: #53709f;
+  background: #edf3fa;
+}
+
+.row-actions {
+  gap: 3px;
+}
+
+.management-list .task-row {
+  grid-template-columns: 22px minmax(180px, 1fr) 70px 48px 64px;
+}
+
+.goal-actions .goal-edit,
+.goal-actions .goal-delete {
+  width: 29px;
+  height: 29px;
+  border: 1px solid #e5e7ea;
+  border-radius: 6px;
+  color: #737985;
+  background: #fff;
+}
+
+.settings-modal {
+  width: 420px;
+}
+
+.settings-modal label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0 8px;
+  color: #777d87;
+  font-size: 12px;
+}
+
+.settings-modal label input {
+  width: 220px;
+  height: 36px;
+  border: 1px solid #e7e8eb;
+  border-radius: 7px;
+  padding: 0 9px;
+  color: #41464f;
+  background: #fff;
+  font-size: 12px;
+  outline: 0;
+}
+
+.settings-modal .primary-button {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.session-row {
+  grid-template-columns: 1fr auto 28px;
+}
+
+.today-task-list .task-row {
+  grid-template-columns: 22px minmax(0, 1fr) 48px 54px 28px;
+}
+
+@media (max-width: 760px) {
+  .settings-modal { width: calc(100vw - 32px); }
+  .settings-modal label { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .settings-modal label input { width: 100%; }
+  .management-list .task-row { grid-template-columns: 22px minmax(0, 1fr) 42px 64px; }
+  .today-task-list .task-row { grid-template-columns: 22px minmax(0, 1fr) 42px 28px; }
+  .today-task-list .priority { display: none; }
+}
+
+.left-column > .task-list .task-row {
+  grid-template-columns: 22px minmax(0, 1fr) 48px 54px 28px;
+  border-bottom: 1px solid #eff0f2;
+}
+
+.left-column > .task-list .task-row:last-child {
+  border-bottom: 0;
+}
+
+.left-column > .task-list .task-main strong {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.left-column > .task-list .task-main span {
+  line-height: 14px;
+}
+
+.left-column > .task-list .edit-button {
+  justify-self: end;
+}
+
+.focus-actions {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+}
+
+.right-column .focus-actions .timer-button {
+  flex: 1;
+  min-width: 0;
+}
+
+.timer-button.stop {
+  background: #6d7280;
+}
+
+.live-dot.running {
+  background: #69a078;
+  box-shadow: 0 0 0 3px #edf6ef;
+}
+
+.paused-label {
+  margin: -28px 0 30px;
+  color: #904d00;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.focus-main-card .focus-actions {
+  width: 220px;
+  flex-direction: column;
+}
+
+.focus-main-card .focus-actions .timer-button {
+  width: 100%;
+}
+
+.goal-toolbar {
+  height: 54px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  color: #9a9da5;
+  font-size: 11px;
+}
+
+.goal-card.complete {
+  border-color: #82a98a;
+}
+
+.goal-status {
+  margin-top: 10px;
+  color: #60759a;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.goal-card.complete .goal-status {
+  color: #4f7d62;
+}
+
+.goal-card.complete .goal-track div {
+  background: #82a98a;
+}
+
+@media (max-width: 520px) {
+  .left-column > .task-list .task-row {
+    grid-template-columns: 22px minmax(0, 1fr) 42px 28px;
+  }
+
+  .left-column > .task-list .priority {
+    display: none;
+  }
+
+  .goal-toolbar {
+    height: auto;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+}

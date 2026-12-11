@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   BarChart3, CalendarDays, Check, ChevronDown, CircleUserRound, Clock3,
-  LayoutGrid, ListChecks, Pause, Play, Plus, Search, Settings,
+  LayoutGrid, ListChecks, Pause, Pencil, Play, Plus, Search, Settings,
   Target, Trash2, X,
 } from 'lucide-react'
 import './App.css'
@@ -50,23 +50,31 @@ function App() {
   const [goals, setGoals] = useStoredState<Goal[]>('ep-goals', initialGoals)
   const [sessions, setSessions] = useStoredState<Session[]>('ep-sessions', [])
   const [capacity, setCapacity] = useStoredState('ep-capacity', 180)
+  const [profileName, setProfileName] = useStoredState('ep-profile-name', 'Tanveer')
+  const [workspaceName, setWorkspaceName] = useStoredState('ep-workspace-name', 'Personal workspace')
+  const [baseProductiveMinutes, setBaseProductiveMinutes] = useStoredState('ep-base-productive', 155)
   const [timerRunning, setTimerRunning] = useState(false)
-  const [seconds, setSeconds] = useState(24 * 60 + 38)
+  const [timerPaused, setTimerPaused] = useState(false)
+  const [seconds, setSeconds] = useState(0)
   const [selectedTaskId, setSelectedTaskId] = useState(initialTasks[2].id)
   const [showTaskForm, setShowTaskForm] = useState(false)
   const [showGoalForm, setShowGoalForm] = useState(false)
+  const [editingTaskId, setEditingTaskId] = useState<number | null>(null)
+  const [editingGoalId, setEditingGoalId] = useState<number | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [search, setSearch] = useState('')
   const [taskFilter, setTaskFilter] = useState<'All' | 'Today' | 'Completed'>('All')
+  const [goalFilter, setGoalFilter] = useState<'All' | Goal['period']>('All')
   const [taskDraft, setTaskDraft] = useState({ title: '', category: 'Learning', duration: 30, priority: 'Medium' as Priority })
   const [goalDraft, setGoalDraft] = useState({ title: '', period: 'Monthly' as Goal['period'], category: 'Learning', target: 4 })
+  const [todayLabel] = useState(() => new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))
 
   useEffect(() => {
-    if (!timerRunning) return
+    if (!timerRunning || timerPaused) return
     const interval = window.setInterval(() => setSeconds((value) => value + 1), 1000)
     return () => window.clearInterval(interval)
-  }, [timerRunning])
+  }, [timerRunning, timerPaused])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -92,26 +100,66 @@ function App() {
 
   const addTask = () => {
     if (!taskDraft.title.trim()) return
+    if (editingTaskId !== null) {
+      setTasks((items) => items.map((task) => task.id === editingTaskId
+        ? { ...task, title: taskDraft.title.trim(), category: taskDraft.category, duration: Number(taskDraft.duration), priority: taskDraft.priority }
+        : task))
+      setEditingTaskId(null)
+    } else {
     setTasks((items) => [...items, { id: Date.now(), title: taskDraft.title.trim(), category: taskDraft.category, duration: Number(taskDraft.duration), priority: taskDraft.priority, done: false, today: true }])
+    }
     setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
     setShowTaskForm(false)
   }
 
+  const startEditTask = (task: Task) => {
+    setEditingTaskId(task.id)
+    setTaskDraft({ title: task.title, category: task.category, duration: task.duration, priority: task.priority })
+    setShowTaskForm(true)
+  }
+
   const addGoal = () => {
     if (!goalDraft.title.trim()) return
+    if (editingGoalId !== null) {
+      setGoals((items) => items.map((goal) => goal.id === editingGoalId
+        ? { ...goal, title: goalDraft.title.trim(), period: goalDraft.period, category: goalDraft.category, target: Number(goalDraft.target) }
+        : goal))
+      setEditingGoalId(null)
+    } else {
     setGoals((items) => [...items, { id: Date.now(), title: goalDraft.title.trim(), period: goalDraft.period, category: goalDraft.category, target: Number(goalDraft.target), completed: 0 }])
+    }
     setGoalDraft({ title: '', period: 'Monthly', category: 'Learning', target: 4 })
     setShowGoalForm(false)
   }
 
+  const startEditGoal = (goal: Goal) => {
+    setEditingGoalId(goal.id)
+    setGoalDraft({ title: goal.title, period: goal.period, category: goal.category, target: goal.target })
+    setShowGoalForm(true)
+  }
+
   const stopSession = () => {
-    if (selectedTask && seconds > 1478) {
+    if (timerRunning && selectedTask && seconds > 0) {
       setSessions((items) => [{ id: Date.now(), task: selectedTask.title, category: selectedTask.category, seconds, date: new Date().toISOString().slice(0, 10) }, ...items])
     }
     setTimerRunning(false)
+    setTimerPaused(false)
+    setSeconds(0)
   }
 
-  const toggleTimer = () => timerRunning ? stopSession() : setTimerRunning(true)
+  const startTimer = () => {
+    setTimerRunning(true)
+    setTimerPaused(false)
+  }
+
+  const pauseTimer = () => setTimerPaused(true)
+  const resumeTimer = () => setTimerPaused(false)
+  const changeFocusedTask = (taskId: number) => {
+    setSelectedTaskId(taskId)
+    setTimerRunning(false)
+    setTimerPaused(false)
+    setSeconds(0)
+  }
 
   const regenerateToday = () => {
     const ordered = [...tasks].sort((a, b) => {
@@ -132,8 +180,27 @@ function App() {
   )
 
   const todaySeconds = sessions.filter((session) => session.date === new Date().toISOString().slice(0, 10)).reduce((sum, session) => sum + session.seconds, 0)
-  const totalProductiveSeconds = 2 * 3600 + 35 * 60 + todaySeconds
-  const weeklyBars = [44, 68, 52, 82, 72, 38, 20]
+  const totalProductiveSeconds = baseProductiveMinutes * 60 + todaySeconds
+  const completedTaskCount = tasks.filter((task) => task.done).length
+  const weeklyBars = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date()
+    date.setDate(date.getDate() - (6 - index))
+    const dateKey = date.toISOString().slice(0, 10)
+    const seconds = sessions.filter((session) => session.date === dateKey).reduce((sum, session) => sum + session.seconds, 0)
+    return seconds ? Math.max(12, Math.round(seconds / 60 / 60 * 100)) : [44, 68, 52, 82, 72, 38, 20][index]
+  })
+  const categoryMinutes = ['Learning', 'Education', 'Career', 'Fitness', 'Personal'].map((category) => ({
+    name: category,
+    seconds: sessions.filter((session) => session.category === category).reduce((sum, session) => sum + session.seconds, 0),
+  })).filter((item) => item.seconds > 0)
+  const categoryDistribution = categoryMinutes.length
+    ? categoryMinutes.map((item) => ({ ...item, percent: Math.round(item.seconds / categoryMinutes.reduce((sum, entry) => sum + entry.seconds, 0) * 100) }))
+    : [
+        { name: 'Learning', percent: 62 },
+        { name: 'Education', percent: 26 },
+        { name: 'Career', percent: 12 },
+      ]
+  const filteredGoals = goalFilter === 'All' ? goals : goals.filter((goal) => goal.period === goalFilter)
 
   const searchResults = useMemo(() => [...tasks.map((task) => task.title), ...goals.map((goal) => goal.title)]
     .filter((item) => item.toLowerCase().includes(search.toLowerCase())), [tasks, goals, search])
@@ -141,7 +208,7 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Check size={15} strokeWidth={3} /></div><span>Easy Progress</span></div>
+        <div className="brand"><div className="brand-mark"><Check size={15} strokeWidth={3} /></div><span>{workspaceName}</span></div>
         <nav className="main-nav" aria-label="Main navigation">
           {navItems.map((item) => { const Icon = item.icon; return (
             <button key={item.label} className={activeView === item.label ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView(item.label)}>
@@ -152,7 +219,7 @@ function App() {
         <div className="sidebar-bottom">
           <button className="nav-item" onClick={() => { setShowSearch(true); setSearch('') }}><Search size={17} /><span>Search</span><kbd>Ctrl K</kbd></button>
           <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
-          <div className="profile"><div className="avatar">T</div><div className="profile-copy"><strong>Tanveer</strong><span>Personal workspace</span></div><ChevronDown size={14} /></div>
+          <button className="profile" onClick={() => setShowSettings(true)}><div className="avatar">{profileName.trim().charAt(0).toUpperCase() || 'U'}</div><div className="profile-copy"><strong>{profileName}</strong><span>{workspaceName}</span></div><ChevronDown size={14} /></button>
         </div>
       </aside>
 
@@ -160,7 +227,7 @@ function App() {
         {activeView === 'Today' && (
           <>
             <header className="topbar">
-              <div><p className="eyebrow">{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>Good afternoon, Tanveer</h1></div>
+              <div><p className="eyebrow">{todayLabel}</p><h1>Good afternoon, {profileName}</h1></div>
               <button className="icon-button" aria-label="Profile" onClick={() => setShowSettings(true)}><CircleUserRound size={20} /></button>
             </header>
             <div className="dashboard-grid">
@@ -174,7 +241,7 @@ function App() {
                   </div>
                 </div>
                 <div className="section-heading"><div><h2>Today's tasks</h2><span>{todayTasks.length - completed} remaining</span></div><button className="text-button" onClick={() => setShowTaskForm(true)}><Plus size={16} /> Add task</button></div>
-                {showTaskForm && <TaskForm draft={taskDraft} setDraft={setTaskDraft} onAdd={addTask} onCancel={() => setShowTaskForm(false)} />}
+                {showTaskForm && <TaskForm draft={taskDraft} setDraft={setTaskDraft} onAdd={addTask} onCancel={() => { setEditingTaskId(null); setShowTaskForm(false) }} />}
                 <div className="task-list">
                   {todayTasks.map((task) => (
                     <div className={task.done ? 'task-row completed' : 'task-row'} key={task.id}>
@@ -182,6 +249,7 @@ function App() {
                       <div className="task-main"><strong>{task.title}</strong><span><i className={`category-dot ${task.category.toLowerCase()}`} />{task.category}</span></div>
                       <span className="duration">{formatDuration(task.duration)}</span>
                       <span className={`priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
+                      <button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button>
                     </div>
                   ))}
                 </div>
@@ -189,11 +257,20 @@ function App() {
               <aside className="right-column">
                 <section className="focus-card">
                   <div className="focus-header"><span>Current focus session</span><span className={timerRunning ? 'live-dot running' : 'live-dot'} /></div>
-                  <select className="focus-select" value={selectedTaskId} onChange={(event) => setSelectedTaskId(Number(event.target.value))}>
+                  <select className="focus-select" value={selectedTaskId} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
                     {tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
                   </select>
                   <div className="timer">{formatTime(seconds)}</div>
-                  <button className={timerRunning ? 'timer-button pause' : 'timer-button'} onClick={toggleTimer}>{timerRunning ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}{timerRunning ? 'Stop & save session' : 'Start session'}</button>
+                  <div className="focus-actions">
+                    {!timerRunning ? (
+                      <button className="timer-button" onClick={startTimer}><Play size={17} fill="currentColor" />Start session</button>
+                    ) : (
+                      <>
+                        <button className="timer-button pause" onClick={timerPaused ? resumeTimer : pauseTimer}>{timerPaused ? <Play size={17} fill="currentColor" /> : <Pause size={17} fill="currentColor" />}{timerPaused ? 'Resume' : 'Pause'}</button>
+                        <button className="timer-button stop" onClick={stopSession}>Stop & save</button>
+                      </>
+                    )}
+                  </div>
                 </section>
                 <section className="time-card">
                   <div className="card-title"><span>Today's productive time</span><ChevronDown size={15} /></div>
@@ -211,13 +288,14 @@ function App() {
           <section className="view-page">
             <header className="page-header"><div><p className="eyebrow">Backlog</p><h1>Tasks</h1></div><button className="primary-button" onClick={() => setShowTaskForm(true)}><Plus size={16} /> New task</button></header>
             <div className="toolbar"><div className="segmented">{(['All', 'Today', 'Completed'] as const).map((filter) => <button className={taskFilter === filter ? 'active' : ''} key={filter} onClick={() => setTaskFilter(filter)}>{filter}</button>)}</div><input className="filter-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter tasks..." /></div>
-            {showTaskForm && <TaskForm draft={taskDraft} setDraft={setTaskDraft} onAdd={addTask} onCancel={() => setShowTaskForm(false)} />}
+            {showTaskForm && <TaskForm draft={taskDraft} setDraft={setTaskDraft} onAdd={addTask} onCancel={() => { setEditingTaskId(null); setShowTaskForm(false) }} />}
             <div className="task-list management-list">{filteredTasks.map((task) =>
               <div className={task.done ? 'task-row completed' : 'task-row'} key={task.id}>
                 <button className="check-button" onClick={() => toggleTask(task.id)}>{task.done && <Check size={13} strokeWidth={3} />}</button>
                 <div className="task-main"><strong>{task.title}</strong><span><i className={`category-dot ${task.category.toLowerCase()}`} />{task.category}</span></div>
                 <button className="today-toggle" onClick={() => setTasks((items) => items.map((item) => item.id === task.id ? { ...item, today: !item.today } : item))}>{task.today ? 'Today' : 'Backlog'}</button>
-                <span className="duration">{formatDuration(task.duration)}</span><button className="delete-button" onClick={() => deleteTask(task.id)} aria-label="Delete task"><Trash2 size={15} /></button>
+                <span className="duration">{formatDuration(task.duration)}</span>
+                <div className="row-actions"><button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button><button className="delete-button" onClick={() => deleteTask(task.id)} aria-label="Delete task"><Trash2 size={15} /></button></div>
               </div>)}</div>
           </section>
         )}
@@ -225,10 +303,11 @@ function App() {
         {activeView === 'Goals' && (
           <section className="view-page">
             <header className="page-header"><div><p className="eyebrow">Direction</p><h1>Goals</h1></div><button className="primary-button" onClick={() => setShowGoalForm(true)}><Plus size={16} /> New goal</button></header>
-            {showGoalForm && <GoalForm draft={goalDraft} setDraft={setGoalDraft} onAdd={addGoal} onCancel={() => setShowGoalForm(false)} />}
-            <div className="goals-grid">{goals.map((goal) => {
+            {showGoalForm && <GoalForm draft={goalDraft} setDraft={setGoalDraft} onAdd={addGoal} onCancel={() => { setEditingGoalId(null); setShowGoalForm(false) }} />}
+            <div className="goal-toolbar"><div className="segmented">{(['All', 'Monthly', 'Weekly', 'Long-term'] as const).map((filter) => <button className={goalFilter === filter ? 'active' : ''} key={filter} onClick={() => setGoalFilter(filter)}>{filter}</button>)}</div><span>{filteredGoals.length} {filteredGoals.length === 1 ? 'goal' : 'goals'}</span></div>
+            <div className="goals-grid">{filteredGoals.map((goal) => {
               const percent = Math.min(100, Math.round(goal.completed / goal.target * 100))
-              return <article className="goal-card" key={goal.id}><div className="goal-meta"><span>{goal.period}</span><span className={`goal-category ${goal.category.toLowerCase()}`}>{goal.category}</span></div><h2>{goal.title}</h2><div className="goal-progress-label"><span>{goal.completed} of {goal.target} milestones</span><strong>{percent}%</strong></div><div className="goal-track"><div style={{ width: `${percent}%` }} /></div><div className="goal-actions"><button onClick={() => setGoals((items) => items.map((item) => item.id === goal.id ? { ...item, completed: Math.max(0, item.completed - 1) } : item))}>−</button><button onClick={() => setGoals((items) => items.map((item) => item.id === goal.id ? { ...item, completed: Math.min(item.target, item.completed + 1) } : item))}>Mark milestone</button></div></article>
+              return <article className={percent === 100 ? 'goal-card complete' : 'goal-card'} key={goal.id}><div className="goal-meta"><span>{goal.period}</span><span className={`goal-category ${goal.category.toLowerCase()}`}>{goal.category}</span></div><h2>{goal.title}</h2><div className="goal-progress-label"><span>{goal.completed} of {goal.target} milestones</span><strong>{percent}%</strong></div><div className="goal-track"><div style={{ width: `${percent}%` }} /></div><div className="goal-status">{percent === 100 ? 'Completed' : percent >= 50 ? 'On track' : 'In progress'}</div><div className="goal-actions"><button onClick={() => setGoals((items) => items.map((item) => item.id === goal.id ? { ...item, completed: Math.max(0, item.completed - 1) } : item))}>−</button><button onClick={() => setGoals((items) => items.map((item) => item.id === goal.id ? { ...item, completed: Math.min(item.target, item.completed + 1) } : item))}>{percent === 100 ? 'Completed' : 'Mark milestone'}</button><button className="goal-edit" onClick={() => startEditGoal(goal)} aria-label={`Edit ${goal.title}`}><Pencil size={13} /></button><button className="goal-delete" onClick={() => setGoals((items) => items.filter((item) => item.id !== goal.id))} aria-label={`Delete ${goal.title}`}><Trash2 size={13} /></button></div></article>
             })}</div>
           </section>
         )}
@@ -237,8 +316,23 @@ function App() {
           <section className="view-page">
             <header className="page-header"><div><p className="eyebrow">Deliberate work</p><h1>Focus</h1></div></header>
             <div className="focus-layout">
-              <section className="focus-main-card"><span className={timerRunning ? 'live-dot running' : 'live-dot'} /><select value={selectedTaskId} onChange={(event) => setSelectedTaskId(Number(event.target.value))}>{tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select><div className="focus-large-time">{formatTime(seconds)}</div><button className={timerRunning ? 'timer-button pause' : 'timer-button'} onClick={toggleTimer}>{timerRunning ? <Pause size={18} /> : <Play size={18} />}{timerRunning ? 'Stop & save session' : 'Start focus session'}</button></section>
-              <section className="session-card"><h2>Recent sessions</h2>{sessions.length ? sessions.slice(0, 6).map((session) => <div className="session-row" key={session.id}><div><strong>{session.task}</strong><span>{session.category}</span></div><b>{formatDuration(Math.round(session.seconds / 60))}</b></div>) : <div className="empty-state">Completed focus sessions will appear here.</div>}</section>
+              <section className="focus-main-card">
+                <span className={timerRunning && !timerPaused ? 'live-dot running' : 'live-dot'} />
+                <select value={selectedTaskId} onChange={(event) => changeFocusedTask(Number(event.target.value))}>{tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select>
+                <div className="focus-large-time">{formatTime(seconds)}</div>
+                {timerPaused && <span className="paused-label">Paused</span>}
+                <div className="focus-actions">
+                  {!timerRunning ? (
+                    <button className="timer-button" onClick={startTimer}><Play size={18} />Start focus session</button>
+                  ) : (
+                    <>
+                      <button className="timer-button pause" onClick={timerPaused ? resumeTimer : pauseTimer}>{timerPaused ? <Play size={18} /> : <Pause size={18} />}{timerPaused ? 'Resume session' : 'Pause session'}</button>
+                      <button className="timer-button stop" onClick={stopSession}>Stop & save</button>
+                    </>
+                  )}
+                </div>
+              </section>
+              <section className="session-card"><h2>Recent sessions</h2>{sessions.length ? sessions.slice(0, 6).map((session) => <div className="session-row" key={session.id}><div><strong>{session.task}</strong><span>{session.category}</span></div><b>{formatDuration(Math.round(session.seconds / 60))}</b><button className="delete-button" onClick={() => setSessions((items) => items.filter((item) => item.id !== session.id))} aria-label="Delete session"><Trash2 size={14} /></button></div>) : <div className="empty-state">Completed focus sessions will appear here.</div>}</section>
             </div>
           </section>
         )}
@@ -246,24 +340,24 @@ function App() {
         {activeView === 'Insights' && (
           <section className="view-page">
             <header className="page-header"><div><p className="eyebrow">Last 7 days</p><h1>Insights</h1></div></header>
-            <div className="insight-stats"><div><span>Total productive time</span><strong>18h 20m</strong></div><div><span>Tasks completed</span><strong>24</strong></div><div><span>Daily average</span><strong>2h 37m</strong></div></div>
-            <div className="insight-grid"><section className="chart-card"><h2>Productive hours</h2><div className="bar-chart">{weeklyBars.map((height, index) => <div key={index}><div className="chart-bar" style={{ height: `${height}%` }} /><span>{['M','T','W','T','F','S','S'][index]}</span></div>)}</div></section><section className="chart-card"><h2>Time distribution</h2><div className="distribution">{[['Learning',62,'learning'],['Education',26,'education'],['Career',12,'career']].map(([name,percent,color]) => <div key={name}><div><span><i className={`category-dot ${color}`} />{name}</span><strong>{percent}%</strong></div><div className="bar-track"><div className={`bar-fill ${color}`} style={{ width: `${percent}%` }} /></div></div>)}</div></section></div>
+            <div className="insight-stats"><div><span>Total productive time</span><strong>{formatDuration(Math.floor(totalProductiveSeconds / 60))}</strong></div><div><span>Tasks completed</span><strong>{completedTaskCount}</strong></div><div><span>Daily average</span><strong>{formatDuration(Math.floor(totalProductiveSeconds / 7 / 60))}</strong></div></div>
+            <div className="insight-grid"><section className="chart-card"><h2>Productive hours</h2><div className="bar-chart">{weeklyBars.map((height, index) => <div key={index}><div className="chart-bar" style={{ height: `${Math.min(100, height)}%` }} /><span>{['M','T','W','T','F','S','S'][index]}</span></div>)}</div></section><section className="chart-card"><h2>Time distribution</h2><div className="distribution">{categoryDistribution.map((item) => <div key={item.name}><div><span><i className={`category-dot ${item.name.toLowerCase().replace(' ', '-')}`} />{item.name}</span><strong>{item.percent}%</strong></div><div className="bar-track"><div className={`bar-fill ${item.name.toLowerCase()}`} style={{ width: `${item.percent}%` }} /></div></div>)}</div></section></div>
           </section>
         )}
       </main>
 
       {showSearch && <div className="modal-backdrop" onMouseDown={() => setShowSearch(false)}><div className="modal search-modal" onMouseDown={(event) => event.stopPropagation()}><div className="modal-search"><Search size={17} /><input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tasks and goals" /><button onClick={() => setShowSearch(false)}><X size={16} /></button></div><div className="search-results">{searchResults.length ? searchResults.map((result) => <button key={result} onClick={() => { setShowSearch(false); setActiveView(goals.some((goal) => goal.title === result) ? 'Goals' : 'Tasks') }}>{result}</button>) : <span>No results found</span>}</div></div></div>}
-      {showSettings && <div className="modal-backdrop" onMouseDown={() => setShowSettings(false)}><div className="modal settings-modal" onMouseDown={(event) => event.stopPropagation()}><div className="modal-header"><h2>Settings</h2><button onClick={() => setShowSettings(false)}><X size={16} /></button></div><label>Daily available time<strong>{formatDuration(capacity)}</strong></label><input type="range" min="60" max="360" step="30" value={capacity} onChange={(event) => setCapacity(Number(event.target.value))} /><button className="primary-button" onClick={() => setShowSettings(false)}>Save settings</button></div></div>}
+      {showSettings && <div className="modal-backdrop" onMouseDown={() => setShowSettings(false)}><div className="modal settings-modal" onMouseDown={(event) => event.stopPropagation()}><div className="modal-header"><h2>Settings</h2><button onClick={() => setShowSettings(false)}><X size={16} /></button></div><label>Display name<input value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label><label>Workspace name<input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} /></label><label>Daily available time<strong>{formatDuration(capacity)}</strong></label><input type="range" min="60" max="360" step="30" value={capacity} onChange={(event) => setCapacity(Number(event.target.value))} /><label>Starting productive time (minutes)<input type="number" min="0" step="5" value={baseProductiveMinutes} onChange={(event) => setBaseProductiveMinutes(Math.max(0, Number(event.target.value)))} /></label><button className="primary-button" onClick={() => setShowSettings(false)}>Save settings</button></div></div>}
     </div>
   )
 }
 
 function TaskForm({ draft, setDraft, onAdd, onCancel }: { draft: { title: string; category: string; duration: number; priority: Priority }; setDraft: (draft: any) => void; onAdd: () => void; onCancel: () => void }) {
-  return <div className="inline-form"><input autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} onKeyDown={(event) => event.key === 'Enter' && onAdd()} placeholder="Task name" /><select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })}><option>Learning</option><option>Education</option><option>Career</option><option>Fitness</option><option>Personal</option></select><select value={draft.priority} onChange={(event) => setDraft({ ...draft, priority: event.target.value })}><option>High</option><option>Medium</option><option>Low</option></select><input className="duration-input" type="number" min="5" step="5" value={draft.duration} onChange={(event) => setDraft({ ...draft, duration: Number(event.target.value) })} /><button onClick={onAdd}>Add</button><button className="cancel-button" onClick={onCancel}><X size={15} /></button></div>
+  return <div className="inline-form"><input autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} onKeyDown={(event) => event.key === 'Enter' && onAdd()} placeholder="Task name" /><select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })}><option>Learning</option><option>Education</option><option>Career</option><option>Fitness</option><option>Personal</option></select><select value={draft.priority} onChange={(event) => setDraft({ ...draft, priority: event.target.value })}><option>High</option><option>Medium</option><option>Low</option></select><input className="duration-input" type="number" min="5" step="5" value={draft.duration} onChange={(event) => setDraft({ ...draft, duration: Number(event.target.value) })} /><button onClick={onAdd}>Save</button><button className="cancel-button" onClick={onCancel}><X size={15} /></button></div>
 }
 
 function GoalForm({ draft, setDraft, onAdd, onCancel }: { draft: { title: string; period: Goal['period']; category: string; target: number }; setDraft: (draft: any) => void; onAdd: () => void; onCancel: () => void }) {
-  return <div className="inline-form"><input autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="Goal name" /><select value={draft.period} onChange={(event) => setDraft({ ...draft, period: event.target.value })}><option>Monthly</option><option>Weekly</option><option>Long-term</option></select><select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })}><option>Learning</option><option>Education</option><option>Career</option><option>Fitness</option><option>Personal</option></select><input className="duration-input" type="number" min="1" value={draft.target} onChange={(event) => setDraft({ ...draft, target: Number(event.target.value) })} /><button onClick={onAdd}>Add</button><button className="cancel-button" onClick={onCancel}><X size={15} /></button></div>
+  return <div className="inline-form"><input autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="Goal name" /><select value={draft.period} onChange={(event) => setDraft({ ...draft, period: event.target.value })}><option>Monthly</option><option>Weekly</option><option>Long-term</option></select><select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })}><option>Learning</option><option>Education</option><option>Career</option><option>Fitness</option><option>Personal</option></select><input className="duration-input" type="number" min="1" value={draft.target} onChange={(event) => setDraft({ ...draft, target: Number(event.target.value) })} /><button onClick={onAdd}>Save</button><button className="cancel-button" onClick={onCancel}><X size={15} /></button></div>
 }
 
 export default App

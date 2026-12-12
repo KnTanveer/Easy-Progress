@@ -3247,6 +3247,42 @@ html[data-theme="dark"] .modal-header button:hover {
   background: #34373d;
 }
 
+html[data-theme="dark"] .modal-search {
+  border-bottom-color: #43474f;
+  color: #9da2ae;
+}
+
+html[data-theme="dark"] .modal-search input {
+  color: #e3e2e6;
+  background: transparent;
+}
+
+html[data-theme="dark"] .modal-search input::placeholder {
+  color: #858b97;
+}
+
+html[data-theme="dark"] .modal-search button {
+  color: #c4c6d0;
+  background: #292a2d;
+}
+
+html[data-theme="dark"] .modal-search button:hover {
+  color: #fff;
+  background: #34373d;
+}
+
+html[data-theme="dark"] .search-results button {
+  color: #c4c6d0;
+}
+
+html[data-theme="dark"] .search-results button:hover {
+  background: #292a2d;
+}
+
+html[data-theme="dark"] .search-results span {
+  color: #858b97;
+}
+
 html[data-theme="dark"] .settings-modal {
   scrollbar-color: #555b66 #1a1c1f;
 }

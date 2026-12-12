@@ -1589,6 +1589,12 @@ html[data-theme="dark"] .estimate-presets button.selected {
   font-weight: 650;
 }
 
+.form-keyboard-hint {
+  margin: 0;
+  color: #8b9099;
+  font-size: 10px;
+}
+
 .selection-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1682,6 +1688,10 @@ html[data-theme="dark"] .estimate-presets button.selected {
 
 html[data-theme="dark"] .selection-field {
   color: #c4c6d0;
+}
+
+html[data-theme="dark"] .form-keyboard-hint {
+  color: #a4a8b2;
 }
 
 html[data-theme="dark"] .selection-chips button {

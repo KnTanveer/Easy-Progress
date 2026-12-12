@@ -77,12 +77,12 @@ const initialGoals: Goal[] = [
 ]
 
 const navItems = [
-  { label: 'Today', icon: LayoutGrid },
-  { label: 'Tasks', icon: ListChecks },
-  { label: 'Events', icon: CalendarDays },
-  { label: 'Goals', icon: Target },
-  { label: 'Focus', icon: Clock3 },
-  { label: 'Insights', icon: BarChart3 },
+  { label: 'Today', icon: LayoutGrid, shortcut: 'h' },
+  { label: 'Tasks', icon: ListChecks, shortcut: 't' },
+  { label: 'Events', icon: CalendarDays, shortcut: 'v' },
+  { label: 'Goals', icon: Target, shortcut: 'g' },
+  { label: 'Focus', icon: Clock3, shortcut: 'f' },
+  { label: 'Insights', icon: BarChart3, shortcut: 'i' },
 ]
 
 function useStoredState<T>(key: string, initial: T, migrate?: (value: unknown) => T) {
@@ -229,9 +229,19 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         return
       }
 
+      const hasOpenPanel = showTaskForm || showEventForm || showGoalForm || showSearch || showSettings || openCalendarDate !== null
+      const shortcutView = event.shiftKey || hasOpenPanel ? undefined : navItems.find((item) => item.shortcut === key)
+      if (shortcutView) {
+        event.preventDefault()
+        setActiveView(shortcutView.label)
+        if (shortcutView.label === 'Tasks') setTaskFilter('Backlog')
+        return
+      }
+
       const onActionControl = target instanceof HTMLElement && target.closest('button, a, [role="button"]')
       const eventShortcut = activeView === 'Events' && ['j', 'k', 'arrowdown', 'arrowup', 'e', 'delete'].includes(key)
-      if (onActionControl && !['Escape', '?', '/'].includes(event.key) && !eventShortcut) return
+      const editShortcut = key === 'e' && !event.shiftKey
+      if (onActionControl && !['Escape', '?', '/'].includes(event.key) && !eventShortcut && !editShortcut) return
 
       if (event.key === 'Escape') {
         setShowTaskForm(false)
@@ -254,14 +264,6 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         setEditingTaskId(null)
         setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
         setShowTaskForm(true)
-      } else if (key === 'g') {
-        event.preventDefault()
-        setEditingGoalId(null)
-        setGoalDraft({ title: '', period: 'Monthly', category: 'Learning', milestones: [{ id: Date.now(), title: '', done: false }] })
-        setActiveView('Goals')
-        setShowGoalForm(true)
-      } else if (key === 'v') {
-        setActiveView('Events')
       } else if ((key === 'j' || key === 'k' || event.key === 'ArrowDown' || event.key === 'ArrowUp') && activeView === 'Events') {
         const keyboardEvents = eventsView === 'List'
           ? events.filter((item) => new Date(item.startsAt).getTime() > currentTime)
@@ -289,7 +291,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             setOpenCalendarDate(toLocalDateKey(date))
           }
         }
-      } else if (activeView === 'Events' && (event.key === 'Enter' || key === 'e') && keyboardEventId !== null) {
+      } else if (activeView === 'Events' && (event.key === 'Enter' || (key === 'e' && !event.shiftKey)) && keyboardEventId !== null) {
         const selectedEvent = events.find((item) => item.id === keyboardEventId)
         if (selectedEvent) {
           event.preventDefault()
@@ -326,9 +328,10 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         setTasks((items) => items.map((task) => task.id === keyboardTaskId
           ? { ...task, done: !task.done, completedAt: task.done ? undefined : new Date().toISOString() }
           : task))
-      } else if (key === 'e' && keyboardTaskId !== null && (activeView === 'Today' || activeView === 'Tasks')) {
+      } else if (key === 'e' && !event.shiftKey && keyboardTaskId !== null && (activeView === 'Today' || activeView === 'Tasks')) {
         const task = tasks.find((item) => item.id === keyboardTaskId)
         if (task) {
+          event.preventDefault()
           setEditingTaskId(task.id)
           setTaskDraft({ title: task.title, category: task.category, duration: task.duration, priority: task.priority })
           setShowTaskForm(true)
@@ -345,7 +348,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, search, setEvents, setTasks, taskFilter, tasks, timerPaused, timerRunning, todayDateKey])
+  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, openCalendarDate, search, setEvents, setTasks, showEventForm, showGoalForm, showSearch, showSettings, showTaskForm, taskFilter, tasks, timerPaused, timerRunning, todayDateKey])
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme
@@ -605,7 +608,10 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const todayCategoryDistribution = [...todayCategorySeconds.entries()]
     .map(([name, seconds]) => ({ name, seconds, percent: totalProductiveSeconds ? Math.round(seconds / totalProductiveSeconds * 100) : 0 }))
     .sort((a, b) => b.seconds - a.seconds)
-  const upcomingHomeEvents = upcomingEvents.slice(0, 3)
+  const homeEventsEndTime = currentTime + 10 * 24 * 60 * 60 * 1000
+  const upcomingHomeEvents = upcomingEvents
+    .filter((item) => new Date(item.startsAt).getTime() <= homeEventsEndTime)
+    .slice(0, 3)
   const monthStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1)
   const daysInCalendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate()
   const calendarCellCount = Math.ceil((monthStart.getDay() + daysInCalendarMonth) / 7) * 7
@@ -751,7 +757,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                       <span className="home-event-date"><strong>{date.toLocaleDateString('en-US', { day: '2-digit' })}</strong><small>{date.toLocaleDateString('en-US', { month: 'short' })}</small></span>
                       <span className="home-event-copy"><strong>{item.title}</strong><small>{date.toLocaleDateString('en-US', { weekday: 'short' })} · {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></span>
                     </button>
-                  })}</div> : <p className="time-empty">No upcoming events. Add one in Events.</p>}
+                  })}</div> : <p className="time-empty">No events in the next 10 days. Add one in Events.</p>}
                 </section>}
                 {homeWidgets.focus && <section className="focus-card">
                   <div className="focus-header"><span>Current focus session</span><span className={timerRunning ? 'live-dot running' : 'live-dot'} /></div>
@@ -998,24 +1004,24 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <h3>Keyboard shortcuts</h3>
             <div className="shortcut-list">
               <div><span>Search</span><kbd>⌘ / Ctrl + K</kbd></div>
-              <div><span>New task</span><kbd>⌘ / Ctrl + N</kbd></div>
+              <div><span>Switch views: Home / Today, Tasks / Backlog, Events, Goals, Focus, Insights</span><kbd>H · T · V · G · F · I</kbd></div>
+              <div><span>Switch views</span><kbd>⌘ / Ctrl + 1–6</kbd></div>
+              <div><span>New task</span><kbd>⌘ / Ctrl + N · N</kbd></div>
               <div><span>New goal</span><kbd>⌘ / Ctrl + Shift + G</kbd></div>
+              <div><span>New event</span><kbd>⌘ / Ctrl + Shift + E</kbd></div>
               <div><span>Open settings</span><kbd>⌘ / Ctrl + Shift + S</kbd></div>
-              <div><span>Switch views: Today, Tasks, Events, Goals, Focus, Insights</span><kbd>⌘ / Ctrl + 1–6</kbd></div>
               <div><span>Start, pause, or resume focus</span><kbd>Space</kbd></div>
               <div><span>Search</span><kbd>/</kbd></div>
-              <div><span>Create task / goal</span><kbd>N / G</kbd></div>
-              <div><span>Open Events</span><kbd>V</kbd></div>
-              <div><span>New event</span><kbd>⌘ / Ctrl + Shift + E</kbd></div>
               <div><span>Next / previous task</span><kbd>J / K · ↓ / ↑</kbd></div>
               <div><span>Next / previous event</span><kbd>J / K · ↓ / ↑</kbd></div>
               <div><span>Complete task / edit event</span><kbd>Enter</kbd></div>
               <div><span>Edit selected task or event</span><kbd>E</kbd></div>
+              <div><span>Task priority (editor)</span><kbd>1 / 2 / 3 · Option / Alt + 1–3</kbd></div>
               <div><span>Delete selected event</span><kbd>Delete</kbd></div>
               <div><span>Show shortcut help</span><kbd>?</kbd></div>
               <div><span>Close open panels</span><kbd>Esc</kbd></div>
             </div>
-            <p>Global shortcuts pause while you type in an input, textarea, or select.</p>
+            <p>Global shortcuts pause while you type in an input, textarea, or select. Task priority keys 1–3 work outside text fields; Option / Alt + 1–3 also works while typing.</p>
           </section>
           <button className="primary-button" onClick={() => setShowSettings(false)}>Save settings</button>
         </div>
@@ -1025,20 +1031,54 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
 }
 
 function TaskForm({ draft, setDraft, isEditing, onAdd, onCancel }: { draft: TaskDraft; setDraft: (draft: TaskDraft) => void; isEditing: boolean; onAdd: () => void; onCancel: () => void }) {
-  return <form className="task-editor" onSubmit={(event) => { event.preventDefault(); onAdd() }}>
+  return <form className="task-editor" onSubmit={(event) => { event.preventDefault(); onAdd() }} onKeyDown={(event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      onCancel()
+      return
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault()
+      event.currentTarget.requestSubmit()
+      return
+    }
+    const priorityKey = event.code === 'Digit1' || event.code === 'Numpad1' ? '1'
+      : event.code === 'Digit2' || event.code === 'Numpad2' ? '2'
+        : event.code === 'Digit3' || event.code === 'Numpad3' ? '3'
+          : /^[1-3]$/.test(event.key) ? event.key : null
+    const priority = priorityKey === '1' ? 'High' : priorityKey === '2' ? 'Medium' : priorityKey === '3' ? 'Low' : null
+    const textFieldFocused = event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')
+    const optionPriorityShortcut = event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+    const focusedPriorityShortcut = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !textFieldFocused
+    if (priority && (optionPriorityShortcut || focusedPriorityShortcut)) {
+      event.preventDefault()
+      setDraft({ ...draft, priority })
+    }
+  }}>
     <div className="task-editor-heading"><h3 id="task-editor-title">{isEditing ? 'Edit task' : 'New task'}</h3><button type="button" className="cancel-button" onClick={onCancel} aria-label="Close task editor"><X size={16} /></button></div>
     <div className="task-editor-fields">
       <label className="task-title-field">Task name<input autoFocus required value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="What needs to get done?" /></label>
       <div className="selection-field" role="group" aria-label="Category"><span>Category</span><div className="selection-chips">{goalCategories.map((category) => <button key={category} type="button" className={draft.category === category ? 'selected' : ''} aria-pressed={draft.category === category} onClick={() => setDraft({ ...draft, category })}>{category}</button>)}</div></div>
-      <div className="selection-field" role="group" aria-label="Priority"><span>Priority</span><div className="selection-chips">{(['High', 'Medium', 'Low'] as const).map((priority) => <button key={priority} type="button" className={draft.priority === priority ? `selected ${priority.toLowerCase()}` : priority.toLowerCase()} aria-pressed={draft.priority === priority} onClick={() => setDraft({ ...draft, priority })}>{priority}</button>)}</div></div>
+      <div className="selection-field" role="group" aria-label="Priority"><span>Priority</span><div className="selection-chips">{(['High', 'Medium', 'Low'] as const).map((priority, index) => <button key={priority} type="button" className={draft.priority === priority ? `selected ${priority.toLowerCase()}` : priority.toLowerCase()} aria-pressed={draft.priority === priority} aria-keyshortcuts={`Alt+${index + 1} ${index + 1}`} onClick={() => setDraft({ ...draft, priority })}>{priority}</button>)}</div></div>
     </div>
     <div className="estimate-field"><div className="estimate-heading"><span>Estimate</span><strong className="estimate-current">Selected · {draft.duration} min</strong></div><div className="estimate-control"><div className="estimate-presets" aria-label="Quick estimate options">{[15, 30, 45, 60, 90].map((minutes) => <button key={minutes} type="button" className={draft.duration === minutes ? 'selected' : ''} aria-pressed={draft.duration === minutes} onClick={() => setDraft({ ...draft, duration: minutes })}>{minutes}m</button>)}</div><label className="custom-estimate"><span className="custom-prefix">Custom</span><input aria-label="Custom estimate in minutes" type="number" min="5" step="5" value={draft.duration} onChange={(event) => setDraft({ ...draft, duration: Number(event.target.value) })} /><span className="custom-suffix">min</span></label></div></div>
+    <p className="form-keyboard-hint">Tab / Shift+Tab to move · Cmd/Ctrl+Enter to save · Esc to cancel</p>
     <div className="task-editor-actions"><button type="button" className="cancel-button" onClick={onCancel}>Cancel</button><button type="submit">{isEditing ? 'Save changes' : 'Add task'}</button></div>
   </form>
 }
 
 function EventForm({ draft, setDraft, isEditing, onSave, onCancel }: { draft: EventDraft; setDraft: (draft: EventDraft) => void; isEditing: boolean; onSave: () => void; onCancel: () => void }) {
-  return <form className="event-editor" onSubmit={(event) => { event.preventDefault(); onSave() }}>
+  return <form className="event-editor" onSubmit={(event) => { event.preventDefault(); onSave() }} onKeyDown={(event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      onCancel()
+    } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault()
+      event.currentTarget.requestSubmit()
+    }
+  }}>
     <div className="event-editor-heading">
       <div><h2 id="event-editor-title">{isEditing ? 'Edit event' : 'New event'}</h2><p>Events move to Past automatically after their scheduled time.</p></div>
       <button type="button" className="cancel-button" onClick={onCancel} aria-label="Close event editor"><X size={16} /></button>
@@ -1047,6 +1087,7 @@ function EventForm({ draft, setDraft, isEditing, onSave, onCancel }: { draft: Ev
     <label>Date and time<input required type="datetime-local" value={draft.startsAt} onChange={(event) => setDraft({ ...draft, startsAt: event.target.value })} /></label>
     <label>Location <span className="optional-label">Optional</span><input value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} placeholder="Add a place or link" /></label>
     <label>Notes <span className="optional-label">Optional</span><textarea rows={3} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} placeholder="Details to remember" /></label>
+    <p className="form-keyboard-hint">Tab / Shift+Tab to move · Cmd/Ctrl+Enter to save · Esc to cancel</p>
     <div className="event-editor-actions"><button type="button" className="cancel-button" onClick={onCancel}>Cancel</button><button type="submit">{isEditing ? 'Save changes' : 'Add event'}</button></div>
   </form>
 }

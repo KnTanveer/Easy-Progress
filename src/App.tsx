@@ -1,11 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '@supabase/supabase-js'
 import {
   CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3,
   GripVertical, LayoutGrid, ListChecks, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
   Target, Trash2, X,
 } from 'lucide-react'
-import { getUserStorageKey, saveUserData } from './cloudData'
+import {
+  acknowledgeUserDataSave, arePersistedValuesEqual, getChangedPersistedKeys, getUserStorageKey,
+  readUserSyncState, saveUserData, writeUserSyncState, type CloudDataSnapshot, type PersistedData,
+  type SaveUserDataResult,
+  type PersistedDataKey, type UserSyncState,
+} from './cloudData'
 import './App.css'
 
 type Priority = 'High' | 'Medium' | 'Low'
@@ -110,6 +115,33 @@ function migrateSessions(value: unknown): Session[] {
   })
 }
 
+function migrateEvents(value: unknown): EventItem[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((entry): entry is EventItem => {
+    if (!isRecord(entry)) return false
+    return typeof entry.id === 'number'
+      && typeof entry.title === 'string'
+      && typeof entry.startsAt === 'string'
+      && typeof entry.location === 'string'
+      && typeof entry.notes === 'string'
+  })
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function migrateHomeWidgets(value: unknown): HomeWidgets {
+  if (!isRecord(value)) return defaultHomeWidgets
+  return {
+    progress: typeof value.progress === 'boolean' ? value.progress : defaultHomeWidgets.progress,
+    tasks: typeof value.tasks === 'boolean' ? value.tasks : defaultHomeWidgets.tasks,
+    focus: typeof value.focus === 'boolean' ? value.focus : defaultHomeWidgets.focus,
+    productiveTime: typeof value.productiveTime === 'boolean' ? value.productiveTime : defaultHomeWidgets.productiveTime,
+    events: typeof value.events === 'boolean' ? value.events : defaultHomeWidgets.events,
+  }
+}
+
 const navItems = [
   { label: 'Today', icon: LayoutGrid, shortcut: 'h' },
   { label: 'Tasks', icon: ListChecks, shortcut: 't' },
@@ -125,7 +157,7 @@ function useStoredState<T>(key: string, initial: T, migrate?: (value: unknown) =
       return saved ? (migrate ? migrate(JSON.parse(saved)) : JSON.parse(saved)) : initial
     } catch { return initial }
   })
-  useEffect(() => localStorage.setItem(key, JSON.stringify(value)), [key, value])
+  useLayoutEffect(() => localStorage.setItem(key, JSON.stringify(value)), [key, value])
   return [value, setValue] as const
 }
 
@@ -170,11 +202,46 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   ))
   const resolvedTheme = theme === 'auto' ? systemTheme : theme
   const [accent, setAccent] = useStoredState<'Blue' | 'Green' | 'Purple' | 'Amber'>(getUserStorageKey(user.id, 'ep-accent'), 'Blue')
-  const [syncStatus, setSyncStatus] = useState<'saving' | 'saved' | 'error'>('saving')
+  const persistedSnapshot = useMemo<PersistedData>(() => ({
+    'ep-tasks': tasks,
+    'ep-goals': goals,
+    'ep-events': events,
+    'ep-sessions': sessions,
+    'ep-capacity': capacity,
+    'ep-profile-name': profileName,
+    'ep-workspace-name': workspaceName,
+    'ep-home-widgets': homeWidgets,
+    'ep-theme': theme,
+    'ep-accent': accent,
+  }), [tasks, goals, events, sessions, capacity, profileName, workspaceName, homeWidgets, theme, accent])
+  const initialSyncState = useMemo(() => readUserSyncState(user.id), [user.id])
+  const syncStateRef = useRef<UserSyncState>(initialSyncState)
+  const [syncStatus, setSyncStatus] = useState<'saving' | 'saved' | 'error' | 'conflict'>(() => (
+    initialSyncState.pendingData ? 'saving' : 'saved'
+  ))
+  const persistedSnapshotRef = useRef(persistedSnapshot)
+  const inFlightSyncRef = useRef<{ submittedData: PersistedData } | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
+  const [syncConflict, setSyncConflict] = useState<{ snapshot: CloudDataSnapshot; keys: PersistedDataKey[] } | null>(null)
+  const syncConflictRef = useRef<{ snapshot: CloudDataSnapshot; keys: PersistedDataKey[] } | null>(null)
   const [syncRetry, setSyncRetry] = useState(0)
   const [accountError, setAccountError] = useState<string | null>(null)
   const syncQueue = useRef<Promise<void>>(Promise.resolve())
+  const mountedRef = useRef(true)
+  const applyPersistedSnapshot = useCallback((data: PersistedData) => {
+    setTasks(migrateTasks(data['ep-tasks']))
+    setGoals(migrateGoals(data['ep-goals']))
+    setEvents(migrateEvents(data['ep-events']))
+    setSessions(migrateSessions(data['ep-sessions']))
+    setCapacity(typeof data['ep-capacity'] === 'number' && Number.isFinite(data['ep-capacity']) ? data['ep-capacity'] : 180)
+    setProfileName(typeof data['ep-profile-name'] === 'string' ? data['ep-profile-name'] : 'Tanveer')
+    setWorkspaceName(typeof data['ep-workspace-name'] === 'string' ? data['ep-workspace-name'] : 'Personal workspace')
+    setHomeWidgets(migrateHomeWidgets(data['ep-home-widgets']))
+    setTheme(data['ep-theme'] === 'dark' || data['ep-theme'] === 'auto' ? data['ep-theme'] : 'light')
+    setAccent(data['ep-accent'] === 'Green' || data['ep-accent'] === 'Purple' || data['ep-accent'] === 'Amber' ? data['ep-accent'] : 'Blue')
+  }, [
+    setAccent, setCapacity, setEvents, setGoals, setHomeWidgets, setProfileName, setSessions, setTasks, setTheme, setWorkspaceName,
+  ])
   const [timerRunning, setTimerRunning] = useState(false)
   const [timerPaused, setTimerPaused] = useState(false)
   const [seconds, setSeconds] = useState(0)
@@ -406,40 +473,127 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   }, [resolvedTheme, accent])
 
   useEffect(() => {
-    let active = true
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
+  useLayoutEffect(() => {
+    persistedSnapshotRef.current = persistedSnapshot
+    const currentState = syncStateRef.current
+    const pendingKeys = new Set(getChangedPersistedKeys(currentState.baseData, persistedSnapshot))
+    const inFlight = inFlightSyncRef.current
+    if (inFlight) {
+      currentState.pendingKeys.forEach((key) => pendingKeys.add(key))
+      for (const key of getChangedPersistedKeys(inFlight.submittedData, persistedSnapshot)) pendingKeys.add(key)
+    }
+    const nextPendingKeys = [...pendingKeys]
+    const pendingData = nextPendingKeys.length ? persistedSnapshot : null
+    if (arePersistedValuesEqual(currentState.pendingData, pendingData)
+      && arePersistedValuesEqual(currentState.pendingKeys, nextPendingKeys)) return
+    const nextState = { ...currentState, pendingData, pendingKeys: nextPendingKeys }
+    syncStateRef.current = nextState
+    writeUserSyncState(user.id, nextState)
+  }, [user.id, persistedSnapshot])
+
+  useEffect(() => {
+    if (syncConflictRef.current) return
+    if (!syncStateRef.current.pendingData) {
+      setSyncStatus('saved')
+      setSyncError(null)
+      return
+    }
+
     const timeout = window.setTimeout(() => {
       setSyncStatus('saving')
       setSyncError(null)
       syncQueue.current = syncQueue.current.then(async () => {
-        if (!active) return
+        if (syncConflictRef.current) return
+        const stateToSave = syncStateRef.current
+        const submittedData = stateToSave.pendingData
+        if (!submittedData) return
+
+        inFlightSyncRef.current = { submittedData }
+        let result: SaveUserDataResult
         try {
-          await saveUserData(user.id, {
-            'ep-tasks': tasks,
-            'ep-goals': goals,
-            'ep-events': events,
-            'ep-sessions': sessions,
-            'ep-capacity': capacity,
-            'ep-profile-name': profileName,
-            'ep-workspace-name': workspaceName,
-            'ep-home-widgets': homeWidgets,
-            'ep-theme': theme,
-            'ep-accent': accent,
-          })
-          if (active) setSyncStatus('saved')
-        } catch (error) {
-          if (active) {
-            setSyncStatus('error')
-            setSyncError(error instanceof Error ? error.message : 'Could not save your cloud data.')
+          result = await saveUserData(user.id, stateToSave)
+        } finally {
+          inFlightSyncRef.current = null
+        }
+        if (result.status === 'conflict') {
+          const conflict = { snapshot: result.snapshot, keys: result.keys }
+          syncConflictRef.current = conflict
+          if (mountedRef.current) {
+            setSyncConflict(conflict)
+            setSyncStatus('conflict')
+            const fields = result.keys.map((key) => key.replace(/^ep-/, '').replaceAll('-', ' '))
+            setSyncError(`Cloud data changed in ${fields.join(', ')} while you were editing.`)
           }
+          return
+        }
+
+        const nextState = acknowledgeUserDataSave(user.id, submittedData, persistedSnapshotRef.current, result.snapshot)
+        syncStateRef.current = nextState
+        if (mountedRef.current) {
+          applyPersistedSnapshot(nextState.pendingData ?? nextState.baseData)
+          setSyncError(null)
+          setSyncStatus(nextState.pendingData ? 'saving' : 'saved')
+          if (nextState.pendingData) setSyncRetry((count) => count + 1)
+        }
+      }).catch((error: unknown) => {
+        if (mountedRef.current) {
+          setSyncStatus('error')
+          setSyncError(error instanceof Error ? error.message : 'Could not save your cloud data.')
         }
       })
     }, 500)
 
-    return () => {
-      active = false
-      window.clearTimeout(timeout)
+    return () => window.clearTimeout(timeout)
+  }, [user.id, persistedSnapshot, syncRetry, applyPersistedSnapshot])
+
+  const resolveSyncConflict = (choice: 'cloud' | 'local') => {
+    const conflict = syncConflictRef.current
+    if (!conflict) return
+
+    const currentState = syncStateRef.current
+    if (choice === 'cloud') {
+      const nextState: UserSyncState = {
+        baseData: conflict.snapshot.data,
+        revision: conflict.snapshot.revision,
+        pendingData: null,
+        pendingKeys: [],
+      }
+      syncStateRef.current = nextState
+      writeUserSyncState(user.id, nextState)
+      applyPersistedSnapshot(conflict.snapshot.data)
+    } else {
+      const localData = currentState.pendingData ?? persistedSnapshot
+      const locallyChangedKeys = [...new Set([
+        ...currentState.pendingKeys,
+        ...getChangedPersistedKeys(currentState.baseData, localData),
+      ])]
+      const mergedData = { ...conflict.snapshot.data }
+      for (const key of locallyChangedKeys) {
+        if (Object.hasOwn(localData, key)) mergedData[key] = localData[key]
+        else delete mergedData[key]
+      }
+      const nextState: UserSyncState = {
+        baseData: conflict.snapshot.data,
+        revision: conflict.snapshot.revision,
+        pendingData: getChangedPersistedKeys(conflict.snapshot.data, mergedData).length ? mergedData : null,
+        pendingKeys: getChangedPersistedKeys(conflict.snapshot.data, mergedData),
+      }
+      syncStateRef.current = nextState
+      writeUserSyncState(user.id, nextState)
+      applyPersistedSnapshot(mergedData)
     }
-  }, [user.id, tasks, goals, events, sessions, capacity, profileName, workspaceName, homeWidgets, theme, accent, syncRetry])
+
+    syncConflictRef.current = null
+    setSyncConflict(null)
+    setSyncError(null)
+    const hasPendingChanges = Boolean(syncStateRef.current.pendingData)
+    setSyncStatus(hasPendingChanges ? 'saving' : 'saved')
+    if (hasPendingChanges) setSyncRetry((count) => count + 1)
+  }
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-color-scheme: dark)')
@@ -820,9 +974,13 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <span>{resolvedTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
           </button>
           <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
-          <div className={`cloud-sync-status ${syncStatus}`} role="status">
-            <span>{syncStatus === 'saving' ? 'Syncing…' : syncStatus === 'saved' ? 'All changes synced' : syncError}</span>
+          <div className={`cloud-sync-status ${syncStatus}`}>
+            <span role="status">{syncStatus === 'saving' ? 'Syncing…' : syncStatus === 'saved' ? 'All changes synced' : syncStatus === 'conflict' ? 'Sync conflict' : syncError}</span>
             {syncStatus === 'error' && <button onClick={() => setSyncRetry((count) => count + 1)}>Retry</button>}
+            {syncStatus === 'conflict' && syncConflict && <>
+              <button onClick={() => resolveSyncConflict('cloud')} title="Discard local pending edits and use the cloud copy">Use cloud</button>
+              <button onClick={() => resolveSyncConflict('local')} title="Keep your edits and apply them over the latest cloud copy">Keep mine</button>
+            </>}
           </div>
           <button className="nav-item sign-out-button" onClick={() => {
             void onSignOut().catch((error: unknown) => {
@@ -830,7 +988,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             })
           }}><LogOut size={17} /><span>Sign out</span></button>
           <button className="profile" onClick={() => setShowSettings(true)}><div className="profile-copy"><strong>{profileName}</strong><span>{user.email ?? workspaceName}</span></div><ChevronDown size={14} /></button>
-          {syncStatus === 'error' && syncError && <p className="cloud-sync-error" role="alert">{syncError}</p>}
+          {(syncStatus === 'error' || syncStatus === 'conflict') && syncError && <p className="cloud-sync-error" role="alert">{syncError}</p>}
           {accountError && <p className="cloud-sync-error" role="alert">{accountError}</p>}
         </div>
       </aside>

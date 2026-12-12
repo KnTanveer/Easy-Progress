@@ -172,8 +172,17 @@ textarea:focus {
   white-space: nowrap;
 }
 
-.cloud-sync-status.error {
+.cloud-sync-status.error,
+.cloud-sync-status.conflict {
   color: #b64b4b;
+}
+
+.cloud-sync-status.conflict {
+  flex-wrap: wrap;
+}
+
+.cloud-sync-status.conflict>span {
+  flex-basis: 100%;
 }
 
 .cloud-sync-status button {

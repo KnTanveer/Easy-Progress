@@ -11,12 +11,12 @@ import './App.css'
 type Priority = 'High' | 'Medium' | 'Low'
 type ThemePreference = 'light' | 'dark' | 'auto'
 const goalCategories = ['Learning', 'Education', 'Career', 'Fitness', 'Personal'] as const
-type Task = { id: number; title: string; category: string; duration: number; done: boolean; completedAt?: string; priority: Priority; today: boolean }
-type TaskDraft = { title: string; category: string; duration: number; priority: Priority }
+type Task = { id: number; title: string; duration: number; done: boolean; completedAt?: string; priority: Priority; today: boolean }
+type TaskDraft = { title: string; duration: number; priority: Priority; today: boolean }
 type Milestone = { id: number; title: string; done: boolean }
 type Goal = { id: number; title: string; category: string; milestones: Milestone[] }
 type GoalDraft = Omit<Goal, 'id'>
-type Session = { id: number; task: string; category: string; seconds: number; date: string }
+type Session = { id: number; task: string; seconds: number; date: string }
 type EventItem = { id: number; title: string; startsAt: string; location: string; notes: string }
 type EventDraft = Omit<EventItem, 'id'>
 type SearchResult =
@@ -30,7 +30,7 @@ const homeWidgetOptions: Array<{ key: keyof HomeWidgets; label: string }> = [
   { key: 'progress', label: "Today's progress" },
   { key: 'tasks', label: "Today's tasks" },
   { key: 'focus', label: 'Focus timer' },
-  { key: 'productiveTime', label: 'Productive time breakdown' },
+  { key: 'productiveTime', label: "Today's focus time" },
   { key: 'events', label: 'Upcoming events' },
 ]
 
@@ -64,11 +64,11 @@ function isGoalComplete(goal: Goal) {
 }
 
 const initialTasks: Task[] = [
-  { id: 1, title: 'Complete NIMCET mathematics', category: 'Learning', duration: 60, done: true, priority: 'High', today: true },
-  { id: 2, title: 'Practice DSA problems', category: 'Learning', duration: 45, done: true, priority: 'High', today: true },
-  { id: 3, title: 'Read backend documentation', category: 'Career', duration: 60, done: false, priority: 'Medium', today: true },
-  { id: 4, title: 'Gym workout', category: 'Fitness', duration: 90, done: false, priority: 'High', today: true },
-  { id: 5, title: 'Read 10 pages of a book', category: 'Personal', duration: 20, done: false, priority: 'Low', today: true },
+  { id: 1, title: 'Complete NIMCET mathematics', duration: 60, done: true, priority: 'High', today: true },
+  { id: 2, title: 'Practice DSA problems', duration: 45, done: true, priority: 'High', today: true },
+  { id: 3, title: 'Read backend documentation', duration: 60, done: false, priority: 'Medium', today: true },
+  { id: 4, title: 'Gym workout', duration: 90, done: false, priority: 'High', today: true },
+  { id: 5, title: 'Read 10 pages of a book', duration: 20, done: false, priority: 'Low', today: true },
 ]
 
 const initialGoals: Goal[] = [
@@ -91,6 +91,24 @@ const initialGoals: Goal[] = [
     { id: 305, title: 'Write tests and deploy', done: false },
   ] },
 ]
+
+function migrateTasks(value: unknown): Task[] {
+  if (!Array.isArray(value)) return initialTasks
+  return value.map((entry) => {
+    const task = { ...(entry as Task & { category?: string }) }
+    delete task.category
+    return task
+  })
+}
+
+function migrateSessions(value: unknown): Session[] {
+  if (!Array.isArray(value)) return []
+  return value.map((entry) => {
+    const session = { ...(entry as Session & { category?: string }) }
+    delete session.category
+    return session
+  })
+}
 
 const navItems = [
   { label: 'Today', icon: LayoutGrid, shortcut: 'h' },
@@ -137,10 +155,10 @@ function migrateGoals(value: unknown): Goal[] {
 
 export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => Promise<void> }) {
   const [activeView, setActiveView] = useState('Today')
-  const [tasks, setTasks] = useStoredState<Task[]>(getUserStorageKey(user.id, 'ep-tasks'), initialTasks)
+  const [tasks, setTasks] = useStoredState<Task[]>(getUserStorageKey(user.id, 'ep-tasks'), initialTasks, migrateTasks)
   const [goals, setGoals] = useStoredState<Goal[]>(getUserStorageKey(user.id, 'ep-goals'), initialGoals, migrateGoals)
   const [events, setEvents] = useStoredState<EventItem[]>(getUserStorageKey(user.id, 'ep-events'), [])
-  const [sessions, setSessions] = useStoredState<Session[]>(getUserStorageKey(user.id, 'ep-sessions'), [])
+  const [sessions, setSessions] = useStoredState<Session[]>(getUserStorageKey(user.id, 'ep-sessions'), [], migrateSessions)
   const capacityStorageKey = getUserStorageKey(user.id, 'ep-capacity')
   const [capacity, setCapacity] = useStoredState(capacityStorageKey, 180)
   const [profileName, setProfileName] = useStoredState(getUserStorageKey(user.id, 'ep-profile-name'), 'Tanveer')
@@ -186,7 +204,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     return new Date(now.getFullYear(), now.getMonth(), 1)
   })
   const [openCalendarDate, setOpenCalendarDate] = useState<string | null>(null)
-  const [taskDraft, setTaskDraft] = useState<TaskDraft>({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
+  const [taskDraft, setTaskDraft] = useState<TaskDraft>({ title: '', duration: 30, priority: 'Medium', today: false })
   const [goalDraft, setGoalDraft] = useState<GoalDraft>({ title: '', category: 'Learning', milestones: [{ id: 0, title: '', done: false }] })
   const [eventDraft, setEventDraft] = useState<EventDraft>({ title: '', startsAt: '', location: '', notes: '' })
   const [currentTime, setCurrentTime] = useState(() => Date.now())
@@ -258,7 +276,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           setShowEventForm(true)
         } else {
           setEditingTaskId(null)
-          setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
+          setTaskDraft({ title: '', duration: 30, priority: 'Medium', today: false })
           setShowTaskForm(true)
         }
         return
@@ -356,7 +374,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           event.preventDefault()
           setShortcutRepeatKey('e')
           setEditingTaskId(task.id)
-          setTaskDraft({ title: task.title, category: task.category, duration: task.duration, priority: task.priority })
+          setTaskDraft({ title: task.title, duration: task.duration, priority: task.priority, today: task.today })
           setShowTaskForm(true)
         }
       } else if (event.code === 'Space' && !event.repeat && activeView !== 'Goals' && activeView !== 'Tasks' && !(target instanceof HTMLElement && target.closest('button, a, [role="button"]'))) {
@@ -493,31 +511,31 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     if (!taskDraft.title.trim()) return
     if (editingTaskId !== null) {
       setTasks((items) => items.map((task) => task.id === editingTaskId
-        ? { ...task, title: taskDraft.title.trim(), category: taskDraft.category, duration: Number(taskDraft.duration), priority: taskDraft.priority }
+        ? { ...task, title: taskDraft.title.trim(), duration: Number(taskDraft.duration), priority: taskDraft.priority, today: taskDraft.today }
         : task))
       setEditingTaskId(null)
     } else {
-    setTasks((items) => [...items, { id: Date.now(), title: taskDraft.title.trim(), category: taskDraft.category, duration: Number(taskDraft.duration), priority: taskDraft.priority, done: false, today: false }])
+      setTasks((items) => [...items, { id: Date.now(), title: taskDraft.title.trim(), duration: Number(taskDraft.duration), priority: taskDraft.priority, done: false, today: taskDraft.today }])
     }
-    setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
+    setTaskDraft({ title: '', duration: 30, priority: 'Medium', today: false })
     setShowTaskForm(false)
   }
 
   const startEditTask = (task: Task) => {
     setEditingTaskId(task.id)
-    setTaskDraft({ title: task.title, category: task.category, duration: task.duration, priority: task.priority })
+    setTaskDraft({ title: task.title, duration: task.duration, priority: task.priority, today: task.today })
     setShowTaskForm(true)
   }
 
   const startNewTask = () => {
     setEditingTaskId(null)
-    setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
+    setTaskDraft({ title: '', duration: 30, priority: 'Medium', today: false })
     setShowTaskForm(true)
   }
 
   const cancelTaskForm = () => {
     setEditingTaskId(null)
-    setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
+    setTaskDraft({ title: '', duration: 30, priority: 'Medium', today: false })
     setShowTaskForm(false)
   }
 
@@ -603,7 +621,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
 
   const stopSession = () => {
     if (timerRunning && selectedTask && seconds > 0) {
-      setSessions((items) => [{ id: Date.now(), task: selectedTask.title, category: selectedTask.category, seconds, date: new Date().toISOString().slice(0, 10) }, ...items])
+      setSessions((items) => [{ id: Date.now(), task: selectedTask.title, seconds, date: new Date().toISOString().slice(0, 10) }, ...items])
     }
     setTimerRunning(false)
     setTimerPaused(false)
@@ -682,16 +700,6 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const todaySeconds = todaySessions.reduce((sum, session) => sum + session.seconds, 0)
   const currentSessionSeconds = timerRunning ? seconds : 0
   const totalProductiveSeconds = todaySeconds + currentSessionSeconds
-  const todayCategorySeconds = new Map<string, number>()
-  for (const session of todaySessions) {
-    todayCategorySeconds.set(session.category, (todayCategorySeconds.get(session.category) ?? 0) + session.seconds)
-  }
-  if (timerRunning && selectedTask) {
-    todayCategorySeconds.set(selectedTask.category, (todayCategorySeconds.get(selectedTask.category) ?? 0) + seconds)
-  }
-  const todayCategoryDistribution = [...todayCategorySeconds.entries()]
-    .map(([name, seconds]) => ({ name, seconds, percent: totalProductiveSeconds ? Math.round(seconds / totalProductiveSeconds * 100) : 0 }))
-    .sort((a, b) => b.seconds - a.seconds)
   const homeEventsEndTime = currentTime + 10 * 24 * 60 * 60 * 1000
   const upcomingHomeEvents = upcomingEvents
     .filter((item) => new Date(item.startsAt).getTime() <= homeEventsEndTime)
@@ -719,16 +727,14 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const weekProductiveSeconds = weeklyBars.reduce((sum, day) => sum + day.seconds, 0)
   const maxDailySeconds = Math.max(0, ...weeklyBars.map((day) => day.seconds))
   const weeklyCompletedTaskCount = tasks.filter((task) => task.done && task.completedAt && lastSevenDateKeys.includes(task.completedAt.slice(0, 10))).length
-  const categoryMinutes = [...new Set(lastSevenSessions.map((session) => session.category))].map((category) => ({
-    name: category,
-    seconds: lastSevenSessions.filter((session) => session.category === category).reduce((sum, session) => sum + session.seconds, 0),
-  })).filter((item) => item.seconds > 0)
-  const categoryDistribution = categoryMinutes.map((item) => ({ ...item, percent: Math.round(item.seconds / weekProductiveSeconds * 100) }))
+  const averageSessionMinutes = lastSevenSessions.length
+    ? Math.round(weekProductiveSeconds / lastSevenSessions.length / 60)
+    : 0
   const searchResults = useMemo<SearchResult[]>(() => {
     const query = search.trim().toLowerCase()
     const matches = (...values: Array<string | number>) => !query || values.some((value) => String(value).toLowerCase().includes(query))
     return [
-      ...tasks.filter((task) => matches(task.title, task.category, task.priority, task.duration)).map((item) => ({ kind: 'Task' as const, item })),
+      ...tasks.filter((task) => matches(task.title, task.priority, task.duration)).map((item) => ({ kind: 'Task' as const, item })),
       ...events.filter((item) => matches(item.title, item.startsAt, item.location, item.notes)).map((item) => ({ kind: 'Event' as const, item })),
       ...goals.filter((goal) => matches(goal.title, goal.category, ...goal.milestones.map((milestone) => milestone.title))).map((item) => ({ kind: 'Goal' as const, item })),
     ]
@@ -830,7 +836,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                       else taskRowRefs.current.delete(task.id)
                     }}>
                       <button className="check-button" onClick={() => toggleTask(task.id)} aria-label="Toggle task">{task.done && <Check size={13} strokeWidth={3} />}</button>
-                      <div className="task-main"><strong>{task.title}</strong><span><i className={`category-dot ${task.category.toLowerCase()}`} />{task.category}</span>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
+                      <div className="task-main"><strong>{task.title}</strong>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
                       <span className="duration">{formatDuration(task.duration)}</span>
                       <span className={`priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
                       <button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button>
@@ -868,12 +874,9 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                   </div>
                 </section>}
                 {homeWidgets.productiveTime && <section className="time-card">
-                  <div className="card-title"><span>Today's productive time</span></div>
+                  <div className="card-title"><span>Today's focus time</span></div>
                   <div className="time-total">{formatDuration(Math.floor(totalProductiveSeconds / 60))}</div>
-                  {todayCategoryDistribution.length ? <div className="time-bars">{todayCategoryDistribution.map((item) => {
-                    const categoryClass = item.name.toLowerCase().replace(/\s+/g, '-')
-                    return <div className="time-row" key={item.name}><div className="time-label"><span><i className={`category-dot ${categoryClass}`} />{item.name}</span><strong>{formatDuration(Math.floor(item.seconds / 60))}</strong></div><div className="bar-track"><div className={`bar-fill ${categoryClass}`} style={{ width: `${item.percent}%` }} /></div></div>
-                  })}</div> : <div className="time-empty">Focus sessions will appear here after you track them.</div>}
+                  <div className="time-empty">{todaySessions.length ? `${todaySessions.length} completed focus ${todaySessions.length === 1 ? 'session' : 'sessions'} today.` : 'Focus sessions will appear here after you track them.'}</div>
                 </section>}
               </aside>
             </div>
@@ -889,7 +892,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <div className="task-list management-list">{filteredTasks.map((task) =>
               <div id={`task-row-${task.id}`} tabIndex={0} aria-label={`${task.title}, ${task.done ? 'completed' : 'incomplete'}. Press Enter to toggle.`} className={`${task.done ? 'task-row completed' : 'task-row'}${keyboardTaskId === task.id ? ' keyboard-selected' : ''}`} key={task.id}>
                 <button className="check-button" onClick={() => toggleTask(task.id)}>{task.done && <Check size={13} strokeWidth={3} />}</button>
-                <div className="task-main"><strong>{task.title}</strong><span><i className={`category-dot ${task.category.toLowerCase()}`} />{task.category}</span>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
+                <div className="task-main"><strong>{task.title}</strong>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
                 <button className={task.today ? 'today-toggle in-today' : 'today-toggle in-backlog'} onClick={() => setTasks((items) => items.map((item) => item.id === task.id ? { ...item, today: !item.today } : item))}>{task.today ? 'Today' : 'Backlog'}</button>
                 <span className="duration">{formatDuration(task.duration)}</span>
                 <div className="row-actions"><button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button><button className="delete-button" onClick={() => deleteTask(task.id)} aria-label="Delete task"><Trash2 size={15} /></button></div>
@@ -1009,7 +1012,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                   )}
                 </div>
               </section>
-              <section className="session-card"><h2>Recent sessions</h2>{sessions.length ? sessions.slice(0, 6).map((session) => <div className="session-row" key={session.id}><div><strong>{session.task}</strong><span>{session.category}</span></div><b>{formatDuration(Math.round(session.seconds / 60))}</b><button className="delete-button" onClick={() => setSessions((items) => items.filter((item) => item.id !== session.id))} aria-label="Delete session"><Trash2 size={14} /></button></div>) : <div className="empty-state">Completed focus sessions will appear here.</div>}</section>
+              <section className="session-card"><h2>Recent sessions</h2>{sessions.length ? sessions.slice(0, 6).map((session) => <div className="session-row" key={session.id}><div><strong>{session.task}</strong></div><b>{formatDuration(Math.round(session.seconds / 60))}</b><button className="delete-button" onClick={() => setSessions((items) => items.filter((item) => item.id !== session.id))} aria-label="Delete session"><Trash2 size={14} /></button></div>) : <div className="empty-state">Completed focus sessions will appear here.</div>}</section>
             </div>
             <section className="focus-insights-section" aria-label="Insights">
               <div className="collapsible-divider">
@@ -1025,7 +1028,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                 <div className="insight-stats"><div><span>Focus time · last 7 days</span><strong>{formatDuration(Math.floor(weekProductiveSeconds / 60))}</strong></div><div><span>Tasks completed · last 7 days</span><strong>{weeklyCompletedTaskCount}</strong></div><div><span>Daily average focus</span><strong>{formatDuration(Math.floor(weekProductiveSeconds / 7 / 60))}</strong></div></div>
                 <div className="insight-grid">
                   <section className="chart-card"><h2>Focus time by day</h2>{weekProductiveSeconds ? <div className="bar-chart">{weeklyBars.map((day) => <div key={day.date} aria-label={`${day.label}: ${formatDuration(Math.floor(day.seconds / 60))}`}><small>{day.seconds ? formatDuration(Math.floor(day.seconds / 60)) : '—'}</small><div className={day.seconds ? 'chart-bar' : 'chart-bar empty'} style={{ height: maxDailySeconds ? `${day.seconds / maxDailySeconds * 100}%` : '0%' }} title={`${day.label}: ${formatDuration(Math.floor(day.seconds / 60))}`} /><span>{day.label}</span></div>)}</div> : <div className="chart-empty">Complete a focus session to see your weekly activity.</div>}</section>
-                  <section className="chart-card"><h2>Time distribution</h2>{categoryDistribution.length ? <div className="distribution">{categoryDistribution.map((item) => <div key={item.name}><div><span><i className={`category-dot ${item.name.toLowerCase().replace(' ', '-')}`} />{item.name}</span><strong>{item.percent}% · {formatDuration(Math.floor(item.seconds / 60))}</strong></div><div className="bar-track"><div className={`bar-fill ${item.name.toLowerCase()}`} style={{ width: `${item.percent}%` }} /></div></div>)}</div> : <div className="chart-empty">Recorded session time by category will appear here.</div>}</section>
+                  <section className="chart-card"><h2>Session summary</h2>{lastSevenSessions.length ? <div className="session-summary"><div><span>Sessions tracked</span><strong>{lastSevenSessions.length}</strong></div><div><span>Average session</span><strong>{formatDuration(averageSessionMinutes)}</strong></div></div> : <div className="chart-empty">Complete a focus session to see your weekly summary.</div>}</section>
                 </div>
               </div>
             </section>
@@ -1171,8 +1174,11 @@ function TaskForm({ draft, setDraft, isEditing, shortcutRepeatKey, onAdd, onCanc
     <div className="task-editor-heading"><h3 id="task-editor-title">{isEditing ? 'Edit task' : 'New task'}</h3><button type="button" className="cancel-button" onClick={onCancel} aria-label="Close task editor"><X size={16} /></button></div>
     <div className="task-editor-fields">
       <label className="task-title-field">Task name<input autoFocus required value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="What needs to get done?" /></label>
-      <div className="selection-field" role="group" aria-label="Category"><span>Category</span><div className="selection-chips">{goalCategories.map((category) => <button key={category} type="button" className={draft.category === category ? 'selected' : ''} aria-pressed={draft.category === category} onClick={() => setDraft({ ...draft, category })}>{category}</button>)}</div></div>
       <div className="selection-field" role="group" aria-label="Priority"><span>Priority</span><div className="selection-chips">{(['High', 'Medium', 'Low'] as const).map((priority, index) => <button key={priority} type="button" className={draft.priority === priority ? `selected ${priority.toLowerCase()}` : priority.toLowerCase()} aria-pressed={draft.priority === priority} aria-keyshortcuts={`Alt+${index + 1} ${index + 1}`} onClick={() => setDraft({ ...draft, priority })}>{priority}</button>)}</div></div>
+      <div className="selection-field" role="group" aria-label="Task placement"><span>Schedule</span><div className="task-placement-options">
+        <button type="button" className={draft.today ? 'today-toggle in-today' : 'today-toggle in-backlog'} aria-pressed={draft.today} onClick={() => setDraft({ ...draft, today: true })}>Today</button>
+        <button type="button" className={!draft.today ? 'today-toggle in-today' : 'today-toggle in-backlog'} aria-pressed={!draft.today} onClick={() => setDraft({ ...draft, today: false })}>Backlog</button>
+      </div></div>
     </div>
     <div className="estimate-field"><div className="estimate-heading"><span>Estimate</span><strong className="estimate-current">Selected · {draft.duration} min</strong></div><div className="estimate-control"><div className="estimate-presets" aria-label="Quick estimate options">{[15, 30, 45, 60, 90].map((minutes) => <button key={minutes} type="button" className={draft.duration === minutes ? 'selected' : ''} aria-pressed={draft.duration === minutes} onClick={() => setDraft({ ...draft, duration: minutes })}>{minutes}m</button>)}</div><label className="custom-estimate"><span className="custom-prefix">Custom</span><input aria-label="Custom estimate in minutes" type="number" min="5" step="5" value={draft.duration} onChange={(event) => setDraft({ ...draft, duration: Number(event.target.value) })} /><span className="custom-suffix">min</span></label></div></div>
     <p className="form-keyboard-hint">Tab / Shift+Tab to move · Cmd/Ctrl+Enter to save · Esc to cancel</p>

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '@supabase/supabase-js'
 import {
-  BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3,
+  CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3,
   LayoutGrid, ListChecks, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
   Target, Trash2, X,
 } from 'lucide-react'
@@ -98,7 +98,6 @@ const navItems = [
   { label: 'Events', icon: CalendarDays, shortcut: 'v' },
   { label: 'Goals', icon: Target, shortcut: 'g' },
   { label: 'Focus', icon: Clock3, shortcut: 'f' },
-  { label: 'Insights', icon: BarChart3, shortcut: 'i' },
 ]
 
 function useStoredState<T>(key: string, initial: T, migrate?: (value: unknown) => T) {
@@ -171,6 +170,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [keyboardTaskId, setKeyboardTaskId] = useState<number | null>(null)
   const [keyboardEventId, setKeyboardEventId] = useState<number | null>(null)
   const [expandedGoalIds, setExpandedGoalIds] = useState<number[]>([])
+  const [showInsights, setShowInsights] = useState(true)
   const taskRowRefs = useRef(new Map<number, HTMLDivElement>())
   const previousTaskPositions = useRef(new Map<number, number>())
   const [showSearch, setShowSearch] = useState(false)
@@ -243,7 +243,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           setEventDraft({ title: '', startsAt: '', location: '', notes: '' })
           setActiveView('Events')
           setShowEventForm(true)
-        } else if (/^[1-6]$/.test(key) && !event.shiftKey) {
+        } else if (/^[1-9]$/.test(key) && Number(key) <= navItems.length && !event.shiftKey) {
           event.preventDefault()
           setActiveView(navItems[Number(key) - 1].label)
         }
@@ -490,6 +490,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const completed = todayTasks.filter((task) => task.done).length
   const progress = todayTasks.length ? Math.round((completed / todayTasks.length) * 100) : 0
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? tasks[0]
+  const focusTasks = [...tasks].sort((a, b) => Number(isTaskForDate(b, todayDateKey)) - Number(isTaskForDate(a, todayDateKey)))
   const formatTime = (value: number) => `${String(Math.floor(value / 3600)).padStart(2, '0')}:${String(Math.floor((value % 3600) / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
   const formatDuration = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}` : `${minutes}m`
 
@@ -506,7 +507,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         : task))
       setEditingTaskId(null)
     } else {
-    setTasks((items) => [...items, { id: Date.now(), title: taskDraft.title.trim(), category: taskDraft.category, duration: Number(taskDraft.duration), priority: taskDraft.priority, done: false, today: true }])
+    setTasks((items) => [...items, { id: Date.now(), title: taskDraft.title.trim(), category: taskDraft.category, duration: Number(taskDraft.duration), priority: taskDraft.priority, done: false, today: false }])
     }
     setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
     setShowTaskForm(false)
@@ -862,7 +863,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                 {homeWidgets.focus && <section className="focus-card">
                   <div className="focus-header"><span>Current focus session</span><span className={timerRunning ? 'live-dot running' : 'live-dot'} /></div>
                   <select className="focus-select" value={selectedTaskId} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
-                    {tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
+                    {focusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
                   </select>
                   <div className="timer">{formatTime(seconds)}</div>
                   <div className="focus-actions">
@@ -981,7 +982,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
               ? <div className="goals-grid">{activeGoals.map(renderGoalCard)}</div>
               : <div className="empty-state">No active goals in this category.</div>}
             <section className="completed-goals-section" aria-label="Completed goals">
-              <div className="completed-goals-divider">
+              <div className="collapsible-divider">
                 <span aria-hidden="true" />
                 <button type="button" aria-expanded={showCompletedGoals} aria-controls="completed-goals-list" onClick={() => setShowCompletedGoals((shown) => !shown)}>
                   <span>Completed goals ({completedGoals.length})</span>
@@ -1004,7 +1005,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <div className="focus-layout">
               <section className="focus-main-card">
                 <span className={timerRunning && !timerPaused ? 'live-dot running' : 'live-dot'} />
-                <select value={selectedTaskId} onChange={(event) => changeFocusedTask(Number(event.target.value))}>{tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select>
+                <select value={selectedTaskId} onChange={(event) => changeFocusedTask(Number(event.target.value))}>{focusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select>
                 <div className="focus-large-time">{formatTime(seconds)}</div>
                 {timerPaused && <span className="paused-label">Paused</span>}
                 <div className="focus-actions">
@@ -1020,19 +1021,27 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
               </section>
               <section className="session-card"><h2>Recent sessions</h2>{sessions.length ? sessions.slice(0, 6).map((session) => <div className="session-row" key={session.id}><div><strong>{session.task}</strong><span>{session.category}</span></div><b>{formatDuration(Math.round(session.seconds / 60))}</b><button className="delete-button" onClick={() => setSessions((items) => items.filter((item) => item.id !== session.id))} aria-label="Delete session"><Trash2 size={14} /></button></div>) : <div className="empty-state">Completed focus sessions will appear here.</div>}</section>
             </div>
+            <section className="focus-insights-section" aria-label="Insights">
+              <div className="collapsible-divider">
+                <span aria-hidden="true" />
+                <button type="button" aria-expanded={showInsights} aria-controls="focus-insights-content" onClick={() => setShowInsights((shown) => !shown)}>
+                  <span>{showInsights ? 'Hide insights' : 'Show insights'}</span>
+                  <ChevronDown size={15} className={showInsights ? 'expanded' : ''} />
+                </button>
+                <span aria-hidden="true" />
+              </div>
+              <div id="focus-insights-content" hidden={!showInsights}>
+                <header className="page-header"><div><p className="eyebrow">Last 7 days</p><h1>Insights</h1></div></header>
+                <div className="insight-stats"><div><span>Focus time · last 7 days</span><strong>{formatDuration(Math.floor(weekProductiveSeconds / 60))}</strong></div><div><span>Tasks completed · last 7 days</span><strong>{weeklyCompletedTaskCount}</strong></div><div><span>Daily average focus</span><strong>{formatDuration(Math.floor(weekProductiveSeconds / 7 / 60))}</strong></div></div>
+                <div className="insight-grid">
+                  <section className="chart-card"><h2>Focus time by day</h2>{weekProductiveSeconds ? <div className="bar-chart">{weeklyBars.map((day) => <div key={day.date} aria-label={`${day.label}: ${formatDuration(Math.floor(day.seconds / 60))}`}><small>{day.seconds ? formatDuration(Math.floor(day.seconds / 60)) : '—'}</small><div className={day.seconds ? 'chart-bar' : 'chart-bar empty'} style={{ height: maxDailySeconds ? `${day.seconds / maxDailySeconds * 100}%` : '0%' }} title={`${day.label}: ${formatDuration(Math.floor(day.seconds / 60))}`} /><span>{day.label}</span></div>)}</div> : <div className="chart-empty">Complete a focus session to see your weekly activity.</div>}</section>
+                  <section className="chart-card"><h2>Time distribution</h2>{categoryDistribution.length ? <div className="distribution">{categoryDistribution.map((item) => <div key={item.name}><div><span><i className={`category-dot ${item.name.toLowerCase().replace(' ', '-')}`} />{item.name}</span><strong>{item.percent}% · {formatDuration(Math.floor(item.seconds / 60))}</strong></div><div className="bar-track"><div className={`bar-fill ${item.name.toLowerCase()}`} style={{ width: `${item.percent}%` }} /></div></div>)}</div> : <div className="chart-empty">Recorded session time by category will appear here.</div>}</section>
+                </div>
+              </div>
+            </section>
           </section>
         )}
 
-        {activeView === 'Insights' && (
-          <section className="view-page">
-            <header className="page-header"><div><p className="eyebrow">Last 7 days</p><h1>Insights</h1></div></header>
-            <div className="insight-stats"><div><span>Focus time · last 7 days</span><strong>{formatDuration(Math.floor(weekProductiveSeconds / 60))}</strong></div><div><span>Tasks completed · last 7 days</span><strong>{weeklyCompletedTaskCount}</strong></div><div><span>Daily average focus</span><strong>{formatDuration(Math.floor(weekProductiveSeconds / 7 / 60))}</strong></div></div>
-            <div className="insight-grid">
-              <section className="chart-card"><h2>Focus time by day</h2>{weekProductiveSeconds ? <div className="bar-chart">{weeklyBars.map((day) => <div key={day.date} aria-label={`${day.label}: ${formatDuration(Math.floor(day.seconds / 60))}`}><small>{day.seconds ? formatDuration(Math.floor(day.seconds / 60)) : '—'}</small><div className={day.seconds ? 'chart-bar' : 'chart-bar empty'} style={{ height: maxDailySeconds ? `${day.seconds / maxDailySeconds * 100}%` : '0%' }} title={`${day.label}: ${formatDuration(Math.floor(day.seconds / 60))}`} /><span>{day.label}</span></div>)}</div> : <div className="chart-empty">Complete a focus session to see your weekly activity.</div>}</section>
-              <section className="chart-card"><h2>Time distribution</h2>{categoryDistribution.length ? <div className="distribution">{categoryDistribution.map((item) => <div key={item.name}><div><span><i className={`category-dot ${item.name.toLowerCase().replace(' ', '-')}`} />{item.name}</span><strong>{item.percent}% · {formatDuration(Math.floor(item.seconds / 60))}</strong></div><div className="bar-track"><div className={`bar-fill ${item.name.toLowerCase()}`} style={{ width: `${item.percent}%` }} /></div></div>)}</div> : <div className="chart-empty">Recorded session time by category will appear here.</div>}</section>
-            </div>
-          </section>
-        )}
       </main>
 
       {showTaskForm && <div className="modal-backdrop task-editor-overlay" onMouseDown={cancelTaskForm}>
@@ -1116,8 +1125,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <h3>Keyboard shortcuts</h3>
             <div className="shortcut-list">
               <div><span>Search</span><kbd>⌘ / Ctrl + K</kbd></div>
-              <div><span>Switch views: Home / Today, Tasks / Backlog, Events, Goals, Focus, Insights</span><kbd>H · T · V · G · F · I</kbd></div>
-              <div><span>Switch views</span><kbd>⌘ / Ctrl + 1–6</kbd></div>
+              <div><span>Switch views: Home / Today, Tasks / Backlog, Events, Goals, Focus</span><kbd>H · T · V · G · F</kbd></div>
+              <div><span>Switch views</span><kbd>⌘ / Ctrl + 1–5</kbd></div>
               <div><span>New task</span><kbd>⌘ / Ctrl + N · N</kbd></div>
               <div><span>New event</span><kbd>Shift + N · ⌘ / Ctrl + Shift + E</kbd></div>
               <div><span>Open settings</span><kbd>⌘ / Ctrl + Shift + S</kbd></div>

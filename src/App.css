@@ -1016,20 +1016,20 @@
   margin: 0;
 }
 
-.completed-goals-divider {
+.collapsible-divider {
   display: flex;
   align-items: center;
   gap: 12px;
   margin: 24px 0 16px;
 }
 
-.completed-goals-divider > span {
+.collapsible-divider > span {
   height: 1px;
   flex: 1;
   background: #e7e8eb;
 }
 
-.completed-goals-divider button {
+.collapsible-divider button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1043,15 +1043,15 @@
   white-space: nowrap;
 }
 
-.completed-goals-divider button:hover {
+.collapsible-divider button:hover {
   background: #f1f3f5;
 }
 
-.completed-goals-divider button svg {
+.collapsible-divider button svg {
   transition: transform 160ms ease;
 }
 
-.completed-goals-divider button svg.expanded {
+.collapsible-divider button svg.expanded {
   transform: rotate(180deg);
 }
 
@@ -3684,15 +3684,15 @@ html[data-theme="dark"] .delete-button:hover {
   background: #442d31;
 }
 
-html[data-theme="dark"] .completed-goals-divider > span {
+html[data-theme="dark"] .collapsible-divider > span {
   background: #43474f;
 }
 
-html[data-theme="dark"] .completed-goals-divider button {
+html[data-theme="dark"] .collapsible-divider button {
   color: #c4c6d0;
 }
 
-html[data-theme="dark"] .completed-goals-divider button:hover {
+html[data-theme="dark"] .collapsible-divider button:hover {
   background: #292a2d;
 }
 

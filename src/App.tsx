@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { User } from '@supabase/supabase-js'
 import {
   CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3,
-  LayoutGrid, ListChecks, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
+  GripVertical, LayoutGrid, ListChecks, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
   Target, Trash2, X,
 } from 'lucide-react'
 import { getUserStorageKey, saveUserData } from './cloudData'
@@ -196,6 +196,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [showSettings, setShowSettings] = useState(false)
   const [search, setSearch] = useState('')
   const [taskFilter, setTaskFilter] = useState<'All' | 'Today' | 'Backlog' | 'Completed'>('All')
+  const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null)
+  const [dropTaskId, setDropTaskId] = useState<number | null>(null)
   const [goalCategoryFilter, setGoalCategoryFilter] = useState<string>('All')
   const [showCompletedGoals, setShowCompletedGoals] = useState(true)
   const [eventsView, setEventsView] = useState<'List' | 'Calendar'>('List')
@@ -662,6 +664,29 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
       || (taskFilter === 'Completed' && task.done))
     && task.title.toLowerCase().includes(search.toLowerCase())
   ))
+  const moveVisibleTask = (fromId: number, toId: number, after = false) => {
+    const fromIndex = filteredTasks.findIndex((task) => task.id === fromId)
+    const toIndex = filteredTasks.findIndex((task) => task.id === toId)
+    if (fromIndex < 0 || toIndex < 0 || fromId === toId) return
+
+    const taskToMove = filteredTasks[fromIndex]
+    if (taskToMove.done !== filteredTasks[toIndex].done) return
+
+    const reorderedTasks = [...filteredTasks]
+    const [movedTask] = reorderedTasks.splice(fromIndex, 1)
+    const insertionIndex = toIndex + (after ? 1 : 0)
+    reorderedTasks.splice(insertionIndex > fromIndex ? insertionIndex - 1 : insertionIndex, 0, movedTask)
+    const visibleTaskIds = new Set(filteredTasks.map((task) => task.id))
+
+    setTasks((items) => {
+      const visiblePositions = items.flatMap((task, index) => visibleTaskIds.has(task.id) ? [index] : [])
+      const nextTasks = [...items]
+      visiblePositions.forEach((position, index) => {
+        nextTasks[position] = reorderedTasks[index]
+      })
+      return nextTasks
+    })
+  }
   const filteredGoals = goalCategoryFilter === 'All' ? goals : goals.filter((goal) => goal.category === goalCategoryFilter)
   const activeGoals = filteredGoals.filter((goal) => !isGoalComplete(goal))
   const completedGoals = filteredGoals.filter(isGoalComplete)
@@ -889,8 +914,52 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <div className="toolbar"><div className="segmented">{(['All', 'Today', 'Backlog', 'Completed'] as const).map((filter) =>
               <button className={taskFilter === filter ? 'active' : ''} key={filter} onClick={() => setTaskFilter(filter)}>{filter}</button>
             )}</div><div className="task-tools"><span className="task-count-label">{filteredTasks.length} {filteredTasks.length === 1 ? 'task' : 'tasks'}</span><div className="search-input"><Search size={15} /><input className="filter-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" /></div></div></div>
-            <div className="task-list management-list">{filteredTasks.map((task) =>
-              <div id={`task-row-${task.id}`} tabIndex={0} aria-label={`${task.title}, ${task.done ? 'completed' : 'incomplete'}. Press Enter to toggle.`} className={`${task.done ? 'task-row completed' : 'task-row'}${keyboardTaskId === task.id ? ' keyboard-selected' : ''}`} key={task.id}>
+            <div className="task-list management-list">{filteredTasks.map((task, index) =>
+              <div
+                id={`task-row-${task.id}`}
+                tabIndex={0}
+                aria-label={`${task.title}, ${task.done ? 'completed' : 'incomplete'}. Press Enter to toggle.`}
+                className={`${task.done ? 'task-row completed' : 'task-row'}${keyboardTaskId === task.id ? ' keyboard-selected' : ''}${draggedTaskId === task.id ? ' dragging' : ''}${dropTaskId === task.id ? ' drop-target' : ''}`}
+                key={task.id}
+                onDragOver={(event) => {
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = 'move'
+                  setDropTaskId(task.id)
+                }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  const bounds = event.currentTarget.getBoundingClientRect()
+                  moveVisibleTask(draggedTaskId ?? Number(event.dataTransfer.getData('text/plain')), task.id, event.clientY >= bounds.top + bounds.height / 2)
+                  setDraggedTaskId(null)
+                  setDropTaskId(null)
+                }}
+              >
+                <button
+                  className="task-drag-handle"
+                  draggable
+                  aria-label={`Reorder ${task.title}. Use the up and down arrow keys to move.`}
+                  title="Drag to reorder, or use the up and down arrow keys"
+                  onDragStart={(event) => {
+                    event.stopPropagation()
+                    event.dataTransfer.effectAllowed = 'move'
+                    event.dataTransfer.setData('text/plain', String(task.id))
+                    setDraggedTaskId(task.id)
+                  }}
+                  onDragEnd={() => {
+                    setDraggedTaskId(null)
+                    setDropTaskId(null)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                    const targetIndex = index + (event.key === 'ArrowUp' ? -1 : 1)
+                    const targetTask = filteredTasks[targetIndex]
+                    if (!targetTask || targetTask.done !== task.done) return
+                    event.preventDefault()
+                    moveVisibleTask(task.id, targetTask.id, event.key === 'ArrowDown')
+                  }}
+                >
+                  <GripVertical size={15} />
+                </button>
                 <button className="check-button" onClick={() => toggleTask(task.id)}>{task.done && <Check size={13} strokeWidth={3} />}</button>
                 <div className="task-main"><strong>{task.title}</strong>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
                 <button className={task.today ? 'today-toggle in-today' : 'today-toggle in-backlog'} onClick={() => setTasks((items) => items.map((item) => item.id === task.id ? { ...item, today: !item.today } : item))}>{task.today ? 'Today' : 'Backlog'}</button>

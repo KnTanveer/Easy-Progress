@@ -1543,7 +1543,7 @@ textarea:focus {
   }
 
   .management-list .task-row {
-    grid-template-columns: 22px minmax(0, 1fr) 42px 32px;
+    grid-template-columns: 18px 22px minmax(0, 1fr) 42px 32px;
   }
 
   .management-list .today-toggle {
@@ -1597,7 +1597,39 @@ textarea:focus {
 }
 
 .management-list .task-row {
-  grid-template-columns: 22px minmax(180px, 1fr) 70px 48px 64px;
+  grid-template-columns: 18px 22px minmax(180px, 1fr) 70px 48px 64px;
+}
+
+.task-drag-handle {
+  width: 18px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  color: #a7aab1;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.task-drag-handle:active {
+  cursor: grabbing;
+}
+
+.task-drag-handle:hover,
+.task-drag-handle:focus-visible {
+  color: #53709f;
+  background: #edf3fa;
+}
+
+.management-list .task-row.dragging {
+  opacity: 0.45;
+}
+
+.management-list .task-row.drop-target {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .goal-actions .goal-edit,
@@ -1665,7 +1697,7 @@ textarea:focus {
   }
 
   .management-list .task-row {
-    grid-template-columns: 22px minmax(0, 1fr) 42px 64px;
+    grid-template-columns: 18px 22px minmax(0, 1fr) 42px 64px;
   }
 
   .today-task-list .task-row {

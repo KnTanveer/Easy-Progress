@@ -280,8 +280,21 @@ textarea:focus {
   background: #edf3fa;
 }
 
+.account-menu-button {
+  display: flex;
+}
+
+.mobile-account-button,
 .mobile-settings-button {
   display: none;
+}
+
+.mobile-account-menu-anchor {
+  display: none;
+}
+
+.desktop-account-menu-anchor {
+  display: block;
 }
 
 .sidebar-bottom {
@@ -292,31 +305,77 @@ textarea:focus {
   margin-top: 2px;
 }
 
-.profile {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 14px;
-  align-items: center;
-  gap: 9px;
-  margin-top: 12px;
-  padding: 12px 7px 2px;
-  border-top: 1px solid #eceef1;
+.account-menu-anchor {
+  position: relative;
 }
 
-.profile-copy {
+.account-menu-anchor .account-menu-button {
+  margin-top: 2px;
+}
+
+.account-menu-anchor .account-menu-button[aria-expanded="true"] {
+  color: #2f5d96;
+  background: #edf3fa;
+}
+
+.profile-menu {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 100%;
+  min-width: 190px;
+  padding: 8px;
+  border: 1px solid #e6e8ed;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(30, 35, 45, 0.14);
+}
+
+.profile-menu-heading {
   display: flex;
   flex-direction: column;
+  gap: 3px;
   min-width: 0;
+  padding: 7px 8px 10px;
+  border-bottom: 1px solid #eceef1;
 }
 
-.profile-copy strong {
+.profile-menu-heading strong {
+  overflow: hidden;
   color: #3d424c;
   font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.profile-copy span {
-  color: #a0a4ac;
+.profile-menu-heading span {
+  overflow: hidden;
+  color: #858b96;
   font-size: 10px;
-  margin-top: 1px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-menu-action {
+  width: 100%;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 6px;
+  margin-top: 4px;
+  padding: 0 8px;
+  color: #555b66;
+  background: transparent;
+  font-size: 12px;
+  text-align: left;
+}
+
+.profile-menu-action:hover {
+  color: #2f5d96;
+  background: #edf3fa;
 }
 
 .main {
@@ -1355,19 +1414,13 @@ textarea:focus {
 
   .brand span,
   .nav-item span,
-  .nav-item kbd,
-  .profile-copy,
-  .profile>svg {
+  .nav-item kbd {
     display: none;
   }
 
   .nav-item {
     justify-content: center;
     padding: 0;
-  }
-
-  .profile {
-    display: none;
   }
 
   .main {
@@ -1408,6 +1461,16 @@ textarea:focus {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
+  .desktop-account-menu-anchor {
+    display: none;
+  }
+
+  .mobile-account-menu-anchor,
+  .mobile-account-button,
+  .mobile-settings-button {
+    display: flex;
+  }
+
   .nav-item {
     height: 50px;
   }
@@ -1420,10 +1483,6 @@ textarea:focus {
   .main-nav .nav-item {
     flex-direction: column;
     gap: 3px;
-  }
-
-  .mobile-settings-button {
-    display: flex;
   }
 
   .main {
@@ -1566,14 +1625,6 @@ textarea:focus {
   .focus-large-time {
     font-size: 42px;
   }
-}
-
-.profile {
-  width: 100%;
-  border: 0;
-  text-align: left;
-  background: transparent;
-  cursor: pointer;
 }
 
 .edit-button,
@@ -4594,7 +4645,6 @@ html[data-theme="dark"] .duration,
 html[data-theme="dark"] .progress-label,
 html[data-theme="dark"] .progress-meta,
 html[data-theme="dark"] .sort-note,
-html[data-theme="dark"] .profile-copy span,
 html[data-theme="dark"] .settings-modal label,
 html[data-theme="dark"] .goal-progress-label,
 html[data-theme="dark"] .empty-state {
@@ -4676,9 +4726,39 @@ html[data-theme="dark"] .priority.low {
   background: #292a2d;
 }
 
-html[data-theme="dark"] .profile,
 html[data-theme="dark"] .goal-track {
   border-color: #43474f;
+  background: #343538;
+}
+
+html[data-theme="dark"] .account-menu-anchor .account-menu-button[aria-expanded="true"],
+html[data-theme="dark"] .account-menu-anchor .mobile-account-button[aria-expanded="true"] {
+  background: #292a2d;
+}
+
+html[data-theme="dark"] .profile-menu-heading strong {
+  color: #e3e2e6;
+}
+
+html[data-theme="dark"] .profile-menu {
+  border-color: #43474f;
+  background: #22252a;
+}
+
+html[data-theme="dark"] .profile-menu-heading {
+  border-color: #43474f;
+}
+
+html[data-theme="dark"] .profile-menu-heading span {
+  color: #c4c6d0;
+}
+
+html[data-theme="dark"] .profile-menu-action {
+  color: #c4c6d0;
+}
+
+html[data-theme="dark"] .profile-menu-action:hover {
+  color: #e3e2e6;
   background: #343538;
 }
 

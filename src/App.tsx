@@ -3,7 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import {
   CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3,
   GripVertical, LayoutGrid, ListChecks, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
-  Target, Trash2, X,
+  Target, Trash2, X, UserRound
 } from 'lucide-react'
 import {
   acknowledgeUserDataSave, arePersistedValuesEqual, getChangedPersistedKeys, getUserStorageKey,
@@ -77,24 +77,30 @@ const initialTasks: Task[] = [
 ]
 
 const initialGoals: Goal[] = [
-  { id: 1, title: 'Complete NIMCET algebra', category: 'Learning', milestones: [
-    { id: 101, title: 'Review linear equations', done: true },
-    { id: 102, title: 'Practice quadratic equations', done: true },
-    { id: 103, title: 'Study sequences and series', done: true },
-    { id: 104, title: 'Complete a timed algebra set', done: false },
-  ] },
-  { id: 2, title: 'Finish 3 backend topics', category: 'Career', milestones: [
-    { id: 201, title: 'Study REST API design', done: true },
-    { id: 202, title: 'Practice database indexing', done: false },
-    { id: 203, title: 'Review authentication patterns', done: false },
-  ] },
-  { id: 3, title: 'Build a substantial backend project', category: 'Career', milestones: [
-    { id: 301, title: 'Define project requirements', done: true },
-    { id: 302, title: 'Design the data model', done: true },
-    { id: 303, title: 'Implement core API endpoints', done: false },
-    { id: 304, title: 'Add authentication and authorization', done: false },
-    { id: 305, title: 'Write tests and deploy', done: false },
-  ] },
+  {
+    id: 1, title: 'Complete NIMCET algebra', category: 'Learning', milestones: [
+      { id: 101, title: 'Review linear equations', done: true },
+      { id: 102, title: 'Practice quadratic equations', done: true },
+      { id: 103, title: 'Study sequences and series', done: true },
+      { id: 104, title: 'Complete a timed algebra set', done: false },
+    ]
+  },
+  {
+    id: 2, title: 'Finish 3 backend topics', category: 'Career', milestones: [
+      { id: 201, title: 'Study REST API design', done: true },
+      { id: 202, title: 'Practice database indexing', done: false },
+      { id: 203, title: 'Review authentication patterns', done: false },
+    ]
+  },
+  {
+    id: 3, title: 'Build a substantial backend project', category: 'Career', milestones: [
+      { id: 301, title: 'Define project requirements', done: true },
+      { id: 302, title: 'Design the data model', done: true },
+      { id: 303, title: 'Implement core API endpoints', done: false },
+      { id: 304, title: 'Add authentication and authorization', done: false },
+      { id: 305, title: 'Write tests and deploy', done: false },
+    ]
+  },
 ]
 
 function migrateTasks(value: unknown): Task[] {
@@ -261,6 +267,9 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const previousTaskPositions = useRef(new Map<number, number>())
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showProfileMenu, setShowProfileMenu] = useState(false)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
+  const desktopProfileMenuRef = useRef<HTMLDivElement>(null)
   const [search, setSearch] = useState('')
   const [taskFilter, setTaskFilter] = useState<'All' | 'Today' | 'Backlog' | 'Completed'>('All')
   const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null)
@@ -327,7 +336,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         return
       }
 
-      const hasOpenPanel = showTaskForm || showEventForm || showGoalForm || showSearch || showSettings || openCalendarDate !== null
+      const hasOpenPanel = showTaskForm || showEventForm || showGoalForm || showSearch || showSettings || showProfileMenu || openCalendarDate !== null
       const shortcutView = event.shiftKey || hasOpenPanel ? undefined : navItems.find((item) => item.shortcut === key)
       if (shortcutView) {
         event.preventDefault()
@@ -362,6 +371,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         setShowEventForm(false)
         setShowSearch(false)
         setShowSettings(false)
+        setShowProfileMenu(false)
         setOpenCalendarDate(null)
         setEditingTaskId(null)
         setEditingGoalId(null)
@@ -377,13 +387,13 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           ? events.filter((item) => new Date(item.startsAt).getTime() > currentTime)
             .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
           : [...events].sort((a, b) => {
-          const aTime = new Date(a.startsAt).getTime()
-          const bTime = new Date(b.startsAt).getTime()
-          const aUpcoming = aTime > currentTime
-          const bUpcoming = bTime > currentTime
-          if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1
-          return aUpcoming ? aTime - bTime : bTime - aTime
-        })
+            const aTime = new Date(a.startsAt).getTime()
+            const bTime = new Date(b.startsAt).getTime()
+            const aUpcoming = aTime > currentTime
+            const bUpcoming = bTime > currentTime
+            if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1
+            return aUpcoming ? aTime - bTime : bTime - aTime
+          })
         if (keyboardEvents.length) {
           const currentIndex = keyboardEvents.findIndex((item) => item.id === keyboardEventId)
           const nextEvent = key === 'j' || event.key === 'ArrowDown'
@@ -418,9 +428,9 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           (activeView === 'Today'
             ? isTaskForDate(task, todayDateKey)
             : (taskFilter === 'All'
-                || (taskFilter === 'Today' && isTaskForDate(task, todayDateKey))
-                || (taskFilter === 'Backlog' && !task.today)
-                || (taskFilter === 'Completed' && task.done)))
+              || (taskFilter === 'Today' && isTaskForDate(task, todayDateKey))
+              || (taskFilter === 'Backlog' && !task.today)
+              || (taskFilter === 'Completed' && task.done)))
           && task.title.toLowerCase().includes(search.toLowerCase())
         ).sort((a, b) => Number(a.done) - Number(b.done))
         if (visibleTasks.length) {
@@ -465,7 +475,20 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
     }
-  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, openCalendarDate, search, setEvents, setTasks, showEventForm, showGoalForm, showSearch, showSettings, showTaskForm, taskFilter, tasks, timerPaused, timerRunning, todayDateKey])
+  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, openCalendarDate, search, setEvents, setTasks, showEventForm, showGoalForm, showProfileMenu, showSearch, showSettings, showTaskForm, taskFilter, tasks, timerPaused, timerRunning, todayDateKey])
+
+  useEffect(() => {
+    if (!showProfileMenu) return
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node
+        && !profileMenuRef.current?.contains(event.target)
+        && !desktopProfileMenuRef.current?.contains(event.target)) {
+        setShowProfileMenu(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
+  }, [showProfileMenu])
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme
@@ -954,18 +977,48 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
       </div>
     </article>
   }
+  const renderAccountMenu = () => showProfileMenu && <div className="profile-menu" role="dialog" aria-label="Account">
+    <div className="profile-menu-heading">
+      <strong>{profileName}</strong>
+      <span>{user.email ?? workspaceName}</span>
+    </div>
+    <button className="profile-menu-action" onClick={() => {
+      setShowProfileMenu(false)
+      void onSignOut().catch((error: unknown) => {
+        setAccountError(error instanceof Error ? error.message : 'Could not sign out.')
+      })
+    }}><LogOut size={15} /> Sign out</button>
+  </div>
 
   return (
     <div className={`app-shell${activeView === 'Events' && eventsView === 'Calendar' ? ' calendar-app-shell' : ''}`}>
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Check size={15} strokeWidth={3} /></div><span>{workspaceName}</span></div>
         <nav className="main-nav" aria-label="Main navigation">
-          {navItems.map((item) => { const Icon = item.icon; return (
-            <button key={item.label} className={activeView === item.label ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView(item.label)}>
-              <Icon size={17} /><span>{item.label}</span>
+          {navItems.map((item) => {
+            const Icon = item.icon; return (
+              <button key={item.label} className={activeView === item.label ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView(item.label)}>
+                <Icon size={17} /><span>{item.label}</span>
+              </button>
+            )
+          })}
+          <button className="mobile-settings-button nav-item" aria-label="Settings" onClick={() => setShowSettings(true)}>
+            <Settings size={17} />
+            <span>Settings</span>
+          </button>
+          <div className="account-menu-anchor mobile-account-menu-anchor" ref={profileMenuRef}>
+            <button
+              className="mobile-account-button nav-item"
+              aria-label="Account"
+              aria-expanded={showProfileMenu}
+              aria-haspopup="dialog"
+              onClick={() => setShowProfileMenu((open) => !open)}
+            >
+              <UserRound size={17} />
+              <span>Account</span>
             </button>
-          ) })}
-          <button className="mobile-settings-button nav-item" aria-label="Settings" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
+            {renderAccountMenu()}
+          </div>
         </nav>
         <div className="sidebar-bottom">
           <button className="nav-item" onClick={() => { setShowSearch(true); setSearch('') }}><Search size={17} /><span>Search</span></button>
@@ -974,22 +1027,29 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <span>{resolvedTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
           </button>
           <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
-          <div className={`cloud-sync-status ${syncStatus}`}>
-            <span role="status">{syncStatus === 'saving' ? 'Syncing…' : syncStatus === 'saved' ? 'All changes synced' : syncStatus === 'conflict' ? 'Sync conflict' : syncError}</span>
+          {syncStatus !== 'saved' && <div className={`cloud-sync-status ${syncStatus}`}>
+            <span role="status">{syncStatus === 'saving' ? 'Syncing…' : syncStatus === 'conflict' ? 'Sync conflict' : syncError}</span>
             {syncStatus === 'error' && <button onClick={() => setSyncRetry((count) => count + 1)}>Retry</button>}
             {syncStatus === 'conflict' && syncConflict && <>
               <button onClick={() => resolveSyncConflict('cloud')} title="Discard local pending edits and use the cloud copy">Use cloud</button>
               <button onClick={() => resolveSyncConflict('local')} title="Keep your edits and apply them over the latest cloud copy">Keep mine</button>
             </>}
-          </div>
-          <button className="nav-item sign-out-button" onClick={() => {
-            void onSignOut().catch((error: unknown) => {
-              setAccountError(error instanceof Error ? error.message : 'Could not sign out.')
-            })
-          }}><LogOut size={17} /><span>Sign out</span></button>
-          <button className="profile" onClick={() => setShowSettings(true)}><div className="profile-copy"><strong>{profileName}</strong><span>{user.email ?? workspaceName}</span></div><ChevronDown size={14} /></button>
+          </div>}
           {(syncStatus === 'error' || syncStatus === 'conflict') && syncError && <p className="cloud-sync-error" role="alert">{syncError}</p>}
           {accountError && <p className="cloud-sync-error" role="alert">{accountError}</p>}
+          <div className="account-menu-anchor desktop-account-menu-anchor" ref={desktopProfileMenuRef}>
+            <button
+              className="nav-item account-menu-button"
+              aria-label="Account"
+              aria-expanded={showProfileMenu}
+              aria-haspopup="dialog"
+              onClick={() => setShowProfileMenu((open) => !open)}
+            >
+              <UserRound size={17} />
+              <span>Account</span>
+            </button>
+            {renderAccountMenu()}
+          </div>
         </div>
       </aside>
 
@@ -1011,21 +1071,21 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                   </div>
                 </div>}
                 {homeWidgets.tasks && <section className="home-tasks-widget">
-                <div className="section-heading"><div><h2>Today's tasks</h2><span>{todayTasks.length - completed} remaining</span></div><button className="text-button" onClick={startNewTask}><Plus size={16} /> Add task</button></div>
-                <div className="task-list">
-                  {todayTasks.map((task) => (
-                    <div id={`task-row-${task.id}`} tabIndex={0} aria-label={`${task.title}, ${task.done ? 'completed' : 'incomplete'}. Press Enter to toggle.`} className={`${task.done ? 'task-row completed' : 'task-row'}${keyboardTaskId === task.id ? ' keyboard-selected' : ''}`} key={task.id} ref={(element) => {
-                      if (element) taskRowRefs.current.set(task.id, element)
-                      else taskRowRefs.current.delete(task.id)
-                    }}>
-                      <button className="check-button" onClick={() => toggleTask(task.id)} aria-label="Toggle task">{task.done && <Check size={13} strokeWidth={3} />}</button>
-                      <div className="task-main"><strong>{task.title}</strong>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
-                      <span className="duration">{formatDuration(task.duration)}</span>
-                      <span className={`priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
-                      <button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button>
-                    </div>
-                  ))}
-                </div>
+                  <div className="section-heading"><div><h2>Today's tasks</h2><span>{todayTasks.length - completed} remaining</span></div><button className="text-button" onClick={startNewTask}><Plus size={16} /> Add task</button></div>
+                  <div className="task-list">
+                    {todayTasks.map((task) => (
+                      <div id={`task-row-${task.id}`} tabIndex={0} aria-label={`${task.title}, ${task.done ? 'completed' : 'incomplete'}. Press Enter to toggle.`} className={`${task.done ? 'task-row completed' : 'task-row'}${keyboardTaskId === task.id ? ' keyboard-selected' : ''}`} key={task.id} ref={(element) => {
+                        if (element) taskRowRefs.current.set(task.id, element)
+                        else taskRowRefs.current.delete(task.id)
+                      }}>
+                        <button className="check-button" onClick={() => toggleTask(task.id)} aria-label="Toggle task">{task.done && <Check size={13} strokeWidth={3} />}</button>
+                        <div className="task-main"><strong>{task.title}</strong>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
+                        <span className="duration">{formatDuration(task.duration)}</span>
+                        <span className={`priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
+                        <button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button>
+                      </div>
+                    ))}
+                  </div>
                 </section>}
               </section>
               <aside className="right-column">
@@ -1329,9 +1389,9 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           <div className="settings-appearance">
             <span>Appearance</span>
             <div className="appearance-options" role="group" aria-label="Appearance">
-            <button className={theme === 'light' ? 'active' : ''} aria-label="Light theme" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={14} aria-hidden="true" />Light</button>
-            <button className={theme === 'dark' ? 'active' : ''} aria-label="Dark theme" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={14} aria-hidden="true" />Dark</button>
-            <button className={theme === 'auto' ? 'active' : ''} aria-label="Auto theme" aria-pressed={theme === 'auto'} title="Follows your system appearance" onClick={() => setTheme('auto')}><Monitor size={14} aria-hidden="true" />Auto</button>
+              <button className={theme === 'light' ? 'active' : ''} aria-label="Light theme" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={14} aria-hidden="true" />Light</button>
+              <button className={theme === 'dark' ? 'active' : ''} aria-label="Dark theme" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={14} aria-hidden="true" />Dark</button>
+              <button className={theme === 'auto' ? 'active' : ''} aria-label="Auto theme" aria-pressed={theme === 'auto'} title="Follows your system appearance" onClick={() => setTheme('auto')}><Monitor size={14} aria-hidden="true" />Auto</button>
             </div>
           </div>
           <label>Color scheme<div className="scheme-options">{(['Blue', 'Green', 'Purple', 'Amber'] as const).map((color) => <button key={color} className={accent === color ? `scheme active ${color.toLowerCase()}` : `scheme ${color.toLowerCase()}`} onClick={() => setAccent(color)} aria-label={`${color} color scheme`} title={color} />)}</div></label>

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '@supabase/supabase-js'
 import {
-  BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Clock3,
+  BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3,
   LayoutGrid, ListChecks, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
   Target, Trash2, X,
 } from 'lucide-react'
@@ -680,6 +680,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
               <Icon size={17} /><span>{item.label}</span>
             </button>
           ) })}
+          <button className="mobile-settings-button nav-item" aria-label="Settings" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
         </nav>
         <div className="sidebar-bottom">
           <button className="nav-item" onClick={() => { setShowSearch(true); setSearch('') }}><Search size={17} /><span>Search</span><kbd>Ctrl K</kbd></button>
@@ -708,9 +709,6 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           <>
             <header className="topbar">
               <div><p className="eyebrow">{todayLabel}</p><h1>Good afternoon, {profileName}</h1></div>
-              <div className="home-header-actions">
-                <button className="icon-button" aria-label="Profile and settings" onClick={() => setShowSettings(true)}><CircleUserRound size={20} /></button>
-              </div>
             </header>
             {!hasHomeLeftWidgets && !hasHomeRightWidgets && <div className="home-widgets-empty"><p>All widgets are hidden.</p><button className="text-button" onClick={() => setShowSettings(true)}>Choose widgets in Settings</button></div>}
             <div className={`dashboard-grid ${homeLayoutClass}`}>
@@ -742,6 +740,16 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                 </section>}
               </section>
               <aside className="right-column">
+                {homeWidgets.events && <section className="home-events-card">
+                  <div className="card-title"><span>Upcoming events</span><button className="text-button" onClick={() => setActiveView('Events')}>View all</button></div>
+                  {upcomingHomeEvents.length ? <div className="home-events-list">{upcomingHomeEvents.map((item) => {
+                    const date = new Date(item.startsAt)
+                    return <button className="home-event-item" key={item.id} onClick={() => setActiveView('Events')}>
+                      <span className="home-event-date"><strong>{date.toLocaleDateString('en-US', { day: '2-digit' })}</strong><small>{date.toLocaleDateString('en-US', { month: 'short' })}</small></span>
+                      <span className="home-event-copy"><strong>{item.title}</strong><small>{date.toLocaleDateString('en-US', { weekday: 'short' })} · {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></span>
+                    </button>
+                  })}</div> : <p className="time-empty">No upcoming events. Add one in Events.</p>}
+                </section>}
                 {homeWidgets.focus && <section className="focus-card">
                   <div className="focus-header"><span>Current focus session</span><span className={timerRunning ? 'live-dot running' : 'live-dot'} /></div>
                   <select className="focus-select" value={selectedTaskId} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
@@ -766,16 +774,6 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                     const categoryClass = item.name.toLowerCase().replace(/\s+/g, '-')
                     return <div className="time-row" key={item.name}><div className="time-label"><span><i className={`category-dot ${categoryClass}`} />{item.name}</span><strong>{formatDuration(Math.floor(item.seconds / 60))}</strong></div><div className="bar-track"><div className={`bar-fill ${categoryClass}`} style={{ width: `${item.percent}%` }} /></div></div>
                   })}</div> : <div className="time-empty">Focus sessions will appear here after you track them.</div>}
-                </section>}
-                {homeWidgets.events && <section className="home-events-card">
-                  <div className="card-title"><span>Upcoming events</span><button className="text-button" onClick={() => setActiveView('Events')}>View all</button></div>
-                  {upcomingHomeEvents.length ? <div className="home-events-list">{upcomingHomeEvents.map((item) => {
-                    const date = new Date(item.startsAt)
-                    return <button className="home-event-item" key={item.id} onClick={() => setActiveView('Events')}>
-                      <span className="home-event-date"><strong>{date.toLocaleDateString('en-US', { day: '2-digit' })}</strong><small>{date.toLocaleDateString('en-US', { month: 'short' })}</small></span>
-                      <span className="home-event-copy"><strong>{item.title}</strong><small>{date.toLocaleDateString('en-US', { weekday: 'short' })} · {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></span>
-                    </button>
-                  })}</div> : <p className="time-empty">No upcoming events. Add one in Events.</p>}
                 </section>}
               </aside>
             </div>

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import type { User } from '@supabase/supabase-js'
 import {
   BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Clock3,
-  LayoutGrid, ListChecks, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
+  LayoutGrid, ListChecks, LogOut, Monitor, Moon, Pause, Pencil, Play, Plus, Search, Settings, Sun,
   Target, Trash2, X,
 } from 'lucide-react'
+import { getUserStorageKey, saveUserData } from './cloudData'
 import './App.css'
 
 type Priority = 'High' | 'Medium' | 'Low'
@@ -30,6 +32,19 @@ const homeWidgetOptions: Array<{ key: keyof HomeWidgets; label: string }> = [
 
 function toLocalDateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function isTaskForDate(task: Task, dateKey: string) {
+  if (!task.done) return task.today
+  if (!task.completedAt) return false
+  const completedDate = new Date(task.completedAt)
+  return !Number.isNaN(completedDate.getTime()) && toLocalDateKey(completedDate) === dateKey
+}
+
+function formatCompletionDate(completedAt: string) {
+  const date = new Date(completedAt)
+  if (Number.isNaN(date.getTime())) return null
+  return `Completed ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
 }
 
 const initialTasks: Task[] = [
@@ -102,22 +117,27 @@ function migrateGoals(value: unknown): Goal[] {
   })
 }
 
-function App() {
+export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => Promise<void> }) {
   const [activeView, setActiveView] = useState('Today')
-  const [tasks, setTasks] = useStoredState<Task[]>('ep-tasks', initialTasks)
-  const [goals, setGoals] = useStoredState<Goal[]>('ep-goals', initialGoals, migrateGoals)
-  const [events, setEvents] = useStoredState<EventItem[]>('ep-events', [])
-  const [sessions, setSessions] = useStoredState<Session[]>('ep-sessions', [])
-  const [capacity, setCapacity] = useStoredState('ep-capacity', 180)
-  const [profileName, setProfileName] = useStoredState('ep-profile-name', 'Tanveer')
-  const [workspaceName, setWorkspaceName] = useStoredState('ep-workspace-name', 'Personal workspace')
-  const [homeWidgets, setHomeWidgets] = useStoredState<HomeWidgets>('ep-home-widgets', defaultHomeWidgets)
-  const [theme, setTheme] = useStoredState<ThemePreference>('ep-theme', 'light')
+  const [tasks, setTasks] = useStoredState<Task[]>(getUserStorageKey(user.id, 'ep-tasks'), initialTasks)
+  const [goals, setGoals] = useStoredState<Goal[]>(getUserStorageKey(user.id, 'ep-goals'), initialGoals, migrateGoals)
+  const [events, setEvents] = useStoredState<EventItem[]>(getUserStorageKey(user.id, 'ep-events'), [])
+  const [sessions, setSessions] = useStoredState<Session[]>(getUserStorageKey(user.id, 'ep-sessions'), [])
+  const [capacity, setCapacity] = useStoredState(getUserStorageKey(user.id, 'ep-capacity'), 180)
+  const [profileName, setProfileName] = useStoredState(getUserStorageKey(user.id, 'ep-profile-name'), 'Tanveer')
+  const [workspaceName, setWorkspaceName] = useStoredState(getUserStorageKey(user.id, 'ep-workspace-name'), 'Personal workspace')
+  const [homeWidgets, setHomeWidgets] = useStoredState<HomeWidgets>(getUserStorageKey(user.id, 'ep-home-widgets'), defaultHomeWidgets)
+  const [theme, setTheme] = useStoredState<ThemePreference>(getUserStorageKey(user.id, 'ep-theme'), 'light')
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() => (
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   ))
   const resolvedTheme = theme === 'auto' ? systemTheme : theme
-  const [accent, setAccent] = useStoredState<'Blue' | 'Green' | 'Purple' | 'Amber'>('ep-accent', 'Blue')
+  const [accent, setAccent] = useStoredState<'Blue' | 'Green' | 'Purple' | 'Amber'>(getUserStorageKey(user.id, 'ep-accent'), 'Blue')
+  const [syncStatus, setSyncStatus] = useState<'saving' | 'saved' | 'error'>('saving')
+  const [syncError, setSyncError] = useState<string | null>(null)
+  const [syncRetry, setSyncRetry] = useState(0)
+  const [accountError, setAccountError] = useState<string | null>(null)
+  const syncQueue = useRef<Promise<void>>(Promise.resolve())
   const [timerRunning, setTimerRunning] = useState(false)
   const [timerPaused, setTimerPaused] = useState(false)
   const [seconds, setSeconds] = useState(0)
@@ -148,6 +168,7 @@ function App() {
   const [goalDraft, setGoalDraft] = useState<GoalDraft>({ title: '', period: 'Monthly', category: 'Learning', milestones: [{ id: 0, title: '', done: false }] })
   const [eventDraft, setEventDraft] = useState<EventDraft>({ title: '', startsAt: '', location: '', notes: '' })
   const [currentTime, setCurrentTime] = useState(() => Date.now())
+  const todayDateKey = toLocalDateKey(new Date(currentTime))
   const [todayLabel] = useState(() => new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))
   const upcomingEvents = events
     .filter((item) => new Date(item.startsAt).getTime() > currentTime)
@@ -282,13 +303,15 @@ function App() {
         setEvents((items) => items.filter((item) => item.id !== keyboardEventId))
         setKeyboardEventId(null)
       } else if ((key === 'j' || key === 'k' || event.key === 'ArrowDown' || event.key === 'ArrowUp') && (activeView === 'Today' || activeView === 'Tasks')) {
-        const visibleTasks = tasks.filter((task) => activeView === 'Today'
-          ? task.today
-          : (taskFilter === 'All'
-              || (taskFilter === 'Today' && task.today)
-              || (taskFilter === 'Backlog' && !task.today)
-              || (taskFilter === 'Completed' && task.done))
-            && task.title.toLowerCase().includes(search.toLowerCase())).sort((a, b) => Number(a.done) - Number(b.done))
+        const visibleTasks = tasks.filter((task) =>
+          (activeView === 'Today'
+            ? isTaskForDate(task, todayDateKey)
+            : (taskFilter === 'All'
+                || (taskFilter === 'Today' && isTaskForDate(task, todayDateKey))
+                || (taskFilter === 'Backlog' && !task.today)
+                || (taskFilter === 'Completed' && task.done)))
+          && task.title.toLowerCase().includes(search.toLowerCase())
+        ).sort((a, b) => Number(a.done) - Number(b.done))
         if (visibleTasks.length) {
           const currentIndex = visibleTasks.findIndex((task) => task.id === keyboardTaskId)
           const nextTask = key === 'j' || event.key === 'ArrowDown'
@@ -322,12 +345,48 @@ function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, search, setEvents, setTasks, taskFilter, tasks, timerPaused, timerRunning])
+  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, search, setEvents, setTasks, taskFilter, tasks, timerPaused, timerRunning, todayDateKey])
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme
     document.documentElement.dataset.accent = accent.toLowerCase()
   }, [resolvedTheme, accent])
+
+  useEffect(() => {
+    let active = true
+    const timeout = window.setTimeout(() => {
+      setSyncStatus('saving')
+      setSyncError(null)
+      syncQueue.current = syncQueue.current.then(async () => {
+        if (!active) return
+        try {
+          await saveUserData(user.id, {
+            'ep-tasks': tasks,
+            'ep-goals': goals,
+            'ep-events': events,
+            'ep-sessions': sessions,
+            'ep-capacity': capacity,
+            'ep-profile-name': profileName,
+            'ep-workspace-name': workspaceName,
+            'ep-home-widgets': homeWidgets,
+            'ep-theme': theme,
+            'ep-accent': accent,
+          })
+          if (active) setSyncStatus('saved')
+        } catch (error) {
+          if (active) {
+            setSyncStatus('error')
+            setSyncError(error instanceof Error ? error.message : 'Could not save your cloud data.')
+          }
+        }
+      })
+    }, 500)
+
+    return () => {
+      active = false
+      window.clearTimeout(timeout)
+    }
+  }, [user.id, tasks, goals, events, sessions, capacity, profileName, workspaceName, homeWidgets, theme, accent, syncRetry])
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-color-scheme: dark)')
@@ -384,7 +443,7 @@ function App() {
   }, [tasks, activeView])
 
   const sortTasks = (items: Task[]) => [...items].sort((a, b) => Number(a.done) - Number(b.done))
-  const todayTasks = sortTasks(tasks.filter((task) => task.today))
+  const todayTasks = sortTasks(tasks.filter((task) => isTaskForDate(task, todayDateKey)))
   const completed = todayTasks.filter((task) => task.done).length
   const progress = todayTasks.length ? Math.round((completed / todayTasks.length) * 100) : 0
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? tasks[0]
@@ -522,7 +581,7 @@ function App() {
 
   const filteredTasks = sortTasks(tasks.filter((task) =>
     (taskFilter === 'All'
-      || (taskFilter === 'Today' && task.today)
+      || (taskFilter === 'Today' && isTaskForDate(task, todayDateKey))
       || (taskFilter === 'Backlog' && !task.today)
       || (taskFilter === 'Completed' && task.done))
     && task.title.toLowerCase().includes(search.toLowerCase())
@@ -629,7 +688,18 @@ function App() {
             <span>{resolvedTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
           </button>
           <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
-          <button className="profile" onClick={() => setShowSettings(true)}><div className="profile-copy"><strong>{profileName}</strong><span>{workspaceName}</span></div><ChevronDown size={14} /></button>
+          <div className={`cloud-sync-status ${syncStatus}`} role="status">
+            <span>{syncStatus === 'saving' ? 'Syncing…' : syncStatus === 'saved' ? 'All changes synced' : syncError}</span>
+            {syncStatus === 'error' && <button onClick={() => setSyncRetry((count) => count + 1)}>Retry</button>}
+          </div>
+          <button className="nav-item sign-out-button" onClick={() => {
+            void onSignOut().catch((error: unknown) => {
+              setAccountError(error instanceof Error ? error.message : 'Could not sign out.')
+            })
+          }}><LogOut size={17} /><span>Sign out</span></button>
+          <button className="profile" onClick={() => setShowSettings(true)}><div className="profile-copy"><strong>{profileName}</strong><span>{user.email ?? workspaceName}</span></div><ChevronDown size={14} /></button>
+          {syncStatus === 'error' && syncError && <p className="cloud-sync-error" role="alert">{syncError}</p>}
+          {accountError && <p className="cloud-sync-error" role="alert">{accountError}</p>}
         </div>
       </aside>
 
@@ -662,7 +732,7 @@ function App() {
                       else taskRowRefs.current.delete(task.id)
                     }}>
                       <button className="check-button" onClick={() => toggleTask(task.id)} aria-label="Toggle task">{task.done && <Check size={13} strokeWidth={3} />}</button>
-                      <div className="task-main"><strong>{task.title}</strong><span><i className={`category-dot ${task.category.toLowerCase()}`} />{task.category}</span></div>
+                      <div className="task-main"><strong>{task.title}</strong><span><i className={`category-dot ${task.category.toLowerCase()}`} />{task.category}</span>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
                       <span className="duration">{formatDuration(task.duration)}</span>
                       <span className={`priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
                       <button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button>
@@ -721,7 +791,7 @@ function App() {
             <div className="task-list management-list">{filteredTasks.map((task) =>
               <div id={`task-row-${task.id}`} tabIndex={0} aria-label={`${task.title}, ${task.done ? 'completed' : 'incomplete'}. Press Enter to toggle.`} className={`${task.done ? 'task-row completed' : 'task-row'}${keyboardTaskId === task.id ? ' keyboard-selected' : ''}`} key={task.id}>
                 <button className="check-button" onClick={() => toggleTask(task.id)}>{task.done && <Check size={13} strokeWidth={3} />}</button>
-                <div className="task-main"><strong>{task.title}</strong><span><i className={`category-dot ${task.category.toLowerCase()}`} />{task.category}</span></div>
+                <div className="task-main"><strong>{task.title}</strong><span><i className={`category-dot ${task.category.toLowerCase()}`} />{task.category}</span>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
                 <button className={task.today ? 'today-toggle in-today' : 'today-toggle in-backlog'} onClick={() => setTasks((items) => items.map((item) => item.id === task.id ? { ...item, today: !item.today } : item))}>{task.today ? 'Today' : 'Backlog'}</button>
                 <span className="duration">{formatDuration(task.duration)}</span>
                 <div className="row-actions"><button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button><button className="delete-button" onClick={() => deleteTask(task.id)} aria-label="Delete task"><Trash2 size={15} /></button></div>
@@ -908,9 +978,9 @@ function App() {
           <div className="settings-appearance">
             <span>Appearance</span>
             <div className="appearance-options" role="group" aria-label="Appearance">
-            <button className={theme === 'light' ? 'active' : ''} aria-label="Light theme" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={14} />Light</button>
-            <button className={theme === 'dark' ? 'active' : ''} aria-label="Dark theme" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={14} />Dark</button>
-            <button className={theme === 'auto' ? 'active' : ''} aria-label="Auto theme" aria-pressed={theme === 'auto'} title="Follows your system appearance" onClick={() => setTheme('auto')}><Monitor size={14} />Auto</button>
+            <button className={theme === 'light' ? 'active' : ''} aria-label="Light theme" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={14} aria-hidden="true" />Light</button>
+            <button className={theme === 'dark' ? 'active' : ''} aria-label="Dark theme" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={14} aria-hidden="true" />Dark</button>
+            <button className={theme === 'auto' ? 'active' : ''} aria-label="Auto theme" aria-pressed={theme === 'auto'} title="Follows your system appearance" onClick={() => setTheme('auto')}><Monitor size={14} aria-hidden="true" />Auto</button>
             </div>
           </div>
           <label>Color scheme<div className="scheme-options">{(['Blue', 'Green', 'Purple', 'Amber'] as const).map((color) => <button key={color} className={accent === color ? `scheme active ${color.toLowerCase()}` : `scheme ${color.toLowerCase()}`} onClick={() => setAccent(color)} aria-label={`${color} color scheme`} title={color} />)}</div></label>
@@ -1006,5 +1076,3 @@ function GoalForm({ draft, setDraft, onAdd, onCancel }: { draft: GoalDraft; setD
     <div className="goal-form-actions"><button onClick={onAdd}>{draft.title.trim() ? 'Save goal' : 'Add goal'}</button><button type="button" className="cancel-button" onClick={onCancel}>Cancel</button></div>
   </div>
 }
-
-export default App

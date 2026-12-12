@@ -1,3 +1,46 @@
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #f7f8fa;
+}
+
+.auth-card {
+  width: min(100%, 410px);
+  border: 1px solid #e7e8eb;
+  border-radius: 14px;
+  padding: 30px;
+  background: #fff;
+  box-shadow: 0 16px 42px rgba(35, 40, 48, 0.08);
+}
+
+.auth-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 30px; color: #242831; font-size: 14px; font-weight: 750; }
+.auth-brand-mark { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 8px; color: #fff; background: #53709f; }
+.auth-card h1 { margin: 0; color: #252932; font-size: 22px; letter-spacing: -0.5px; }
+.auth-description { margin: 8px 0 24px; color: #7f848d; font-size: 13px; line-height: 1.5; }
+.auth-card form { display: flex; flex-direction: column; gap: 15px; }
+.auth-field { display: flex; flex-direction: column; gap: 7px; color: #555c67; font-size: 12px; font-weight: 650; }
+.auth-field > span { height: 42px; display: flex; align-items: center; gap: 9px; border: 1px solid #e1e4e9; border-radius: 7px; padding: 0 11px; color: #9298a3; }
+.auth-field input { width: 100%; height: 100%; border: 0; outline: 0; color: #30353d; background: transparent; font-size: 13px; }
+.auth-field input::placeholder { color: #a1a5ad; }
+.auth-field > span:focus-within { border-color: #53709f; box-shadow: 0 0 0 3px rgba(83, 112, 159, 0.12); }
+.auth-submit { width: 100%; height: 42px; border: 0; border-radius: 7px; color: #fff; background: #53709f; font-size: 13px; font-weight: 700; }
+.auth-submit:disabled { cursor: wait; opacity: 0.7; }
+.auth-links { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; }
+.auth-links button, .auth-secondary { border: 0; padding: 4px 0; color: #53709f; background: transparent; font-size: 12px; font-weight: 650; }
+.auth-message { margin: 0; font-size: 12px; line-height: 1.45; }
+.auth-message.error { color: #b64b4b; }
+.auth-message.notice { color: #3f8060; }
+.auth-status-card .auth-submit { margin-top: 4px; }
+.auth-secondary { display: block; margin: 12px auto 0; }
+.cloud-sync-status { display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow: hidden; padding: 8px 10px 2px; color: #969ba5; font-size: 10px; }
+.cloud-sync-status > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cloud-sync-status.error { color: #b64b4b; }
+.cloud-sync-status button { border: 0; padding: 0; color: #53709f; background: transparent; font-size: 10px; font-weight: 700; }
+.cloud-sync-error { margin: 6px 10px; color: #b64b4b; font-size: 10px; line-height: 1.4; overflow-wrap: anywhere; }
+.sign-out-button { margin-top: 2px; }
+
 .app-shell {
   min-height: 100vh;
   display: grid;
@@ -253,6 +296,7 @@
 .task-main { display: flex; flex-direction: column; min-width: 0; }
 .task-main strong { overflow: hidden; color: #41464f; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .task-main span { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: #9a9da5; font-size: 10px; }
+.task-main .task-completion-date { margin-top: 2px; color: #858b97; font-size: 9px; line-height: 12px; }
 
 .category-dot {
   width: 6px;
@@ -626,7 +670,7 @@
   font-size: 12px;
 }
 
-.settings-modal label input {
+.settings-modal > label > input {
   width: 220px;
   height: 36px;
   border: 1px solid #e7e8eb;
@@ -1836,6 +1880,7 @@ html[data-theme="dark"] .custom-estimate input {
   min-height: 34px;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   margin: 0;
   border: 1px solid #e7e8eb;
@@ -1844,6 +1889,8 @@ html[data-theme="dark"] .custom-estimate input {
   color: #626875;
   background: #fff;
   font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
   cursor: pointer;
 }
 
@@ -3197,6 +3244,14 @@ html[data-accent="amber"] {
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
+.appearance-options button svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  stroke-width: 1.75;
+}
+
 .appearance-options button.active {
   border-color: var(--accent);
   color: var(--accent);
@@ -3224,6 +3279,14 @@ html[data-theme="dark"] body {
   color: #e3e2e6;
   background: #121316;
 }
+
+html[data-theme="dark"] .auth-page { background: #121316; }
+html[data-theme="dark"] .auth-card { border-color: #43474f; background: #1a1c1f; box-shadow: 0 16px 42px rgba(0, 0, 0, 0.3); }
+html[data-theme="dark"] .auth-brand, html[data-theme="dark"] .auth-card h1 { color: #e3e2e6; }
+html[data-theme="dark"] .auth-description, html[data-theme="dark"] .auth-field { color: #c4c6d0; }
+html[data-theme="dark"] .auth-field > span { border-color: #43474f; background: #121316; }
+html[data-theme="dark"] .auth-field input { color: #e3e2e6; }
+html[data-theme="dark"] .auth-field input::placeholder { color: #858b97; }
 
 html[data-theme="dark"] {
   color-scheme: dark;
@@ -3331,7 +3394,7 @@ html[data-theme="dark"] .search-input,
 html[data-theme="dark"] .inline-form,
 html[data-theme="dark"] .inline-form input,
 html[data-theme="dark"] .inline-form select,
-html[data-theme="dark"] .settings-modal label input,
+html[data-theme="dark"] .settings-modal > label > input,
 html[data-theme="dark"] .focus-select,
 html[data-theme="dark"] .focus-main-card select,
 html[data-theme="dark"] .filter-search,
@@ -3391,6 +3454,10 @@ html[data-theme="dark"] .goal-meta,
 html[data-theme="dark"] .goal-progress-label,
 html[data-theme="dark"] .empty-state {
   color: #c4c6d0;
+}
+
+html[data-theme="dark"] .task-main .task-completion-date {
+  color: #858b97;
 }
 
 html[data-theme="dark"] .nav-item:hover,

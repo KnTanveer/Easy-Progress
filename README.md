@@ -1,32 +1,33 @@
-# React + TypeScript + Vite
+# Easy Progress
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Easy Progress is a React, TypeScript, and Vite app. Supabase provides email/password authentication and private cloud storage so your progress is available when you sign in on another device.
 
-Currently, two official plugins are available:
+## Supabase setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Create a Supabase project.
+2. In the Supabase SQL Editor, run [`supabase/migrations/20261212000000_create_user_data.sql`](./supabase/migrations/20261212000000_create_user_data.sql). The migration creates the per-user data table and row-level security policies.
+3. In **Authentication → Providers**, enable Email. Configure email confirmation to match your preference.
+4. In **Authentication → URL Configuration**, set your local site URL to `http://localhost:5173` and add it to the redirect URLs. Add your production app URL when deploying.
+5. Copy `.env.example` to `.env` and set the project URL and public anon/publishable key from **Project Settings → API**:
 
-## React Compiler
+   ```text
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-public-anon-key
+   ```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+   Never put a Supabase `service_role` key in this frontend or commit `.env`.
+6. Install dependencies and start the app:
 
-## Expanding the Oxlint configuration
+   ```sh
+   npm install
+   npm run dev
+   ```
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+Accounts support sign-up, sign-in, email-based password reset, and password updates from the reset link. Cloud data is isolated by Supabase row-level security. On first sign-in, existing browser data is migrated to the account if it does not already have cloud data; that legacy data is claimed by the first account used in that browser. Thereafter changes are saved automatically.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Checks
+
+```sh
+npm run build
+npm run lint
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

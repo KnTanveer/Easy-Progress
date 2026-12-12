@@ -789,7 +789,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           <button className="mobile-settings-button nav-item" aria-label="Settings" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
         </nav>
         <div className="sidebar-bottom">
-          <button className="nav-item" onClick={() => { setShowSearch(true); setSearch('') }}><Search size={17} /><span>Search</span><kbd>Ctrl K</kbd></button>
+          <button className="nav-item" onClick={() => { setShowSearch(true); setSearch('') }}><Search size={17} /><span>Search</span></button>
           <button className="nav-item theme-toggle" onClick={() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light')}>
             {resolvedTheme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
             <span>{resolvedTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>

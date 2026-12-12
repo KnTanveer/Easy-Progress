@@ -271,12 +271,6 @@ textarea:focus {
   background: #edf3fa;
 }
 
-.nav-item kbd {
-  margin-left: auto;
-  color: #aaaeba;
-  font-size: 11px;
-}
-
 .mobile-settings-button {
   display: none;
 }

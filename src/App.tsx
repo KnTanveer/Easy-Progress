@@ -141,7 +141,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [goals, setGoals] = useStoredState<Goal[]>(getUserStorageKey(user.id, 'ep-goals'), initialGoals, migrateGoals)
   const [events, setEvents] = useStoredState<EventItem[]>(getUserStorageKey(user.id, 'ep-events'), [])
   const [sessions, setSessions] = useStoredState<Session[]>(getUserStorageKey(user.id, 'ep-sessions'), [])
-  const [capacity, setCapacity] = useStoredState(getUserStorageKey(user.id, 'ep-capacity'), 180)
+  const capacityStorageKey = getUserStorageKey(user.id, 'ep-capacity')
+  const [capacity, setCapacity] = useStoredState(capacityStorageKey, 180)
   const [profileName, setProfileName] = useStoredState(getUserStorageKey(user.id, 'ep-profile-name'), 'Tanveer')
   const [workspaceName, setWorkspaceName] = useStoredState(getUserStorageKey(user.id, 'ep-workspace-name'), 'Personal workspace')
   const [homeWidgets, setHomeWidgets] = useStoredState<HomeWidgets>(getUserStorageKey(user.id, 'ep-home-widgets'), defaultHomeWidgets)
@@ -229,20 +230,9 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           event.preventDefault()
           setShowSearch(true)
           setSearch('')
-        } else if (key === 'n' && !event.shiftKey) {
-          event.preventDefault()
-          setEditingTaskId(null)
-          setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
-          setShowTaskForm(true)
         } else if (key === 's' && event.shiftKey) {
           event.preventDefault()
           setShowSettings(true)
-        } else if (key === 'e' && event.shiftKey) {
-          event.preventDefault()
-          setEditingEventId(null)
-          setEventDraft({ title: '', startsAt: '', location: '', notes: '' })
-          setActiveView('Events')
-          setShowEventForm(true)
         } else if (/^[1-9]$/.test(key) && Number(key) <= navItems.length && !event.shiftKey) {
           event.preventDefault()
           setActiveView(navItems[Number(key) - 1].label)
@@ -259,9 +249,9 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         return
       }
 
-      if (!hasOpenPanel && key === 'n') {
+      if (!hasOpenPanel && (key === 'q' || key === 'n') && !event.shiftKey && !event.altKey) {
         event.preventDefault()
-        if (event.shiftKey) {
+        if (key === 'n') {
           setEditingEventId(null)
           setEventDraft({ title: '', startsAt: '', location: '', notes: '' })
           setActiveView('Events')
@@ -1120,28 +1110,30 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <div className="settings-widget-options">{homeWidgetOptions.map((widget) => <label key={widget.key}><input type="checkbox" checked={homeWidgets[widget.key]} onChange={(event) => setHomeWidgets({ ...homeWidgets, [widget.key]: event.target.checked })} /><span>{widget.label}</span></label>)}</div>
           </section>
           <label>Daily available time<strong>{formatDuration(capacity)}</strong></label>
-          <input type="range" min="60" max="360" step="30" value={capacity} style={{ '--range-progress': `${Math.round(((capacity - 60) / 300) * 100)}%` } as CSSProperties} onChange={(event) => setCapacity(Number(event.target.value))} />
+          <input type="range" min="60" max="360" step="30" value={capacity} style={{ '--range-progress': `${Math.round(((capacity - 60) / 300) * 100)}%` } as CSSProperties} onChange={(event) => {
+            const nextCapacity = Number(event.target.value)
+            localStorage.setItem(capacityStorageKey, JSON.stringify(nextCapacity))
+            setCapacity(nextCapacity)
+          }} />
           <section className="keyboard-help">
             <h3>Keyboard shortcuts</h3>
             <div className="shortcut-list">
               <div><span>Search</span><kbd>⌘ / Ctrl + K</kbd></div>
               <div><span>Switch views: Home / Today, Tasks / Backlog, Events, Goals, Focus</span><kbd>H · T · V · G · F</kbd></div>
               <div><span>Switch views</span><kbd>⌘ / Ctrl + 1–5</kbd></div>
-              <div><span>New task</span><kbd>⌘ / Ctrl + N · N</kbd></div>
-              <div><span>New event</span><kbd>Shift + N · ⌘ / Ctrl + Shift + E</kbd></div>
-              <div><span>Open settings</span><kbd>⌘ / Ctrl + Shift + S</kbd></div>
-              <div><span>Start, pause, or resume focus</span><kbd>Space</kbd></div>
+              <div><span>New task</span><kbd>Q</kbd></div>
+              <div><span>New event</span><kbd>N</kbd></div>
               <div><span>Search</span><kbd>/</kbd></div>
-              <div><span>Next / previous task</span><kbd>J / K · ↓ / ↑</kbd></div>
-              <div><span>Next / previous event</span><kbd>J / K · ↓ / ↑</kbd></div>
+              <div><span>Open settings / Help</span><kbd>?</kbd></div>
+              <div><span>Start, pause, or resume focus</span><kbd>Space</kbd></div>
+              <div><span>Next / previous task or event</span><kbd>J / K · ↓ / ↑</kbd></div>
               <div><span>Complete task / edit event</span><kbd>Enter</kbd></div>
               <div><span>Edit selected task or event</span><kbd>E</kbd></div>
-              <div><span>Task priority (editor)</span><kbd>1 / 2 / 3 · Option / Alt + 1–3</kbd></div>
+              <div><span>Task priority</span><kbd>⌥ / Alt + 1/2/3</kbd></div>
               <div><span>Delete selected event</span><kbd>Delete</kbd></div>
-              <div><span>Show shortcut help</span><kbd>?</kbd></div>
               <div><span>Close open panels</span><kbd>Esc</kbd></div>
             </div>
-            <p>Global shortcuts pause while you type in an input, textarea, or select. Task priority keys 1–3 work outside text fields; Option / Alt + 1–3 works anywhere while the task editor is open.</p>
+            <p>Global shortcuts pause while you type in an input, textarea, or select.</p>
           </section>
           <button className="primary-button" onClick={() => setShowSettings(false)}>Save settings</button>
         </div>

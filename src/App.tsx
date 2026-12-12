@@ -502,11 +502,14 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     setShowEventForm(false)
   }
 
-  const startNewEvent = () => {
+  const openNewEventForm = (startsAt = '') => {
     setEditingEventId(null)
-    setEventDraft({ title: '', startsAt: '', location: '', notes: '' })
+    setEventDraft({ title: '', startsAt, location: '', notes: '' })
     setShowEventForm(true)
   }
+
+  const startNewEvent = () => openNewEventForm()
+  const startNewEventOnDate = (dateKey: string) => openNewEventForm(`${dateKey}T09:00`)
 
   const startEditEvent = (item: EventItem) => {
     setEditingEventId(item.id)
@@ -840,7 +843,10 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                     const dayEvents = events.filter((item) => item.startsAt.slice(0, 10) === dateKey)
                       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
                     const today = dateKey === toLocalDateKey(new Date(currentTime))
-                    return <div role="gridcell" aria-label={`${date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${dayEvents.length ? `, ${dayEvents.length} events` : ''}`} className={`calendar-day${today ? ' today' : ''}${dayEvents.length ? ' has-events' : ''}`} key={dateKey}>
+                    return <div role="gridcell" aria-label={`${date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${dayEvents.length ? `, ${dayEvents.length} events` : ''}`} className={`calendar-day${today ? ' today' : ''}${dayEvents.length ? ' has-events' : ''}`} key={dateKey} onClick={(event) => {
+                      if (event.target instanceof Element && event.target.closest('button')) return
+                      startNewEventOnDate(dateKey)
+                    }}>
                       <button className="calendar-day-number" onClick={() => { setKeyboardEventId(dayEvents[0]?.id ?? null); setOpenCalendarDate(dateKey) }}>{day}</button>
                       <div className="calendar-day-events">{dayEvents.slice(0, calendarPreviewLimit).map((item) => {
                         const eventDate = new Date(item.startsAt)

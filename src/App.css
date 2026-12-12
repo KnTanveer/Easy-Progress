@@ -2469,11 +2469,17 @@ html[data-theme="dark"] .events-empty {
   padding: 8px;
   color: #41464f;
   background: #fff;
+  cursor: pointer;
 }
 
 .calendar-day.empty {
   border-color: transparent;
   background: transparent;
+  cursor: default;
+}
+
+.calendar-day:not(.empty):hover {
+  background: #fafbfc;
 }
 
 .calendar-day.today {
@@ -2585,6 +2591,10 @@ html[data-theme="dark"] .calendar-popup-event p {
 
 html[data-theme="dark"] .calendar-day {
   background: #121316;
+}
+
+html[data-theme="dark"] .calendar-day:not(.empty):hover {
+  background: #1a1c1f;
 }
 
 html[data-theme="dark"] .calendar-day.today {

@@ -14,11 +14,15 @@ const goalCategories = ['Learning', 'Education', 'Career', 'Fitness', 'Personal'
 type Task = { id: number; title: string; category: string; duration: number; done: boolean; completedAt?: string; priority: Priority; today: boolean }
 type TaskDraft = { title: string; category: string; duration: number; priority: Priority }
 type Milestone = { id: number; title: string; done: boolean }
-type Goal = { id: number; title: string; period: 'Monthly' | 'Weekly' | 'Long-term'; category: string; milestones: Milestone[] }
+type Goal = { id: number; title: string; category: string; milestones: Milestone[] }
 type GoalDraft = Omit<Goal, 'id'>
 type Session = { id: number; task: string; category: string; seconds: number; date: string }
 type EventItem = { id: number; title: string; startsAt: string; location: string; notes: string }
 type EventDraft = Omit<EventItem, 'id'>
+type SearchResult =
+  | { kind: 'Task'; item: Task }
+  | { kind: 'Event'; item: EventItem }
+  | { kind: 'Goal'; item: Goal }
 type HomeWidgets = { progress: boolean; tasks: boolean; focus: boolean; productiveTime: boolean; events: boolean }
 
 const defaultHomeWidgets: HomeWidgets = { progress: true, tasks: true, focus: true, productiveTime: true, events: true }
@@ -47,6 +51,18 @@ function formatCompletionDate(completedAt: string) {
   return `Completed ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
 }
 
+function priorityFromShortcut(code: string, key: string): Priority | null {
+  const priorityKey = code === 'Digit1' || code === 'Numpad1' ? '1'
+    : code === 'Digit2' || code === 'Numpad2' ? '2'
+      : code === 'Digit3' || code === 'Numpad3' ? '3'
+        : /^[1-3]$/.test(key) ? key : null
+  return priorityKey === '1' ? 'High' : priorityKey === '2' ? 'Medium' : priorityKey === '3' ? 'Low' : null
+}
+
+function isGoalComplete(goal: Goal) {
+  return goal.milestones.length > 0 && goal.milestones.every((milestone) => milestone.done)
+}
+
 const initialTasks: Task[] = [
   { id: 1, title: 'Complete NIMCET mathematics', category: 'Learning', duration: 60, done: true, priority: 'High', today: true },
   { id: 2, title: 'Practice DSA problems', category: 'Learning', duration: 45, done: true, priority: 'High', today: true },
@@ -56,18 +72,18 @@ const initialTasks: Task[] = [
 ]
 
 const initialGoals: Goal[] = [
-  { id: 1, title: 'Complete NIMCET algebra', period: 'Monthly', category: 'Learning', milestones: [
+  { id: 1, title: 'Complete NIMCET algebra', category: 'Learning', milestones: [
     { id: 101, title: 'Review linear equations', done: true },
     { id: 102, title: 'Practice quadratic equations', done: true },
     { id: 103, title: 'Study sequences and series', done: true },
     { id: 104, title: 'Complete a timed algebra set', done: false },
   ] },
-  { id: 2, title: 'Finish 3 backend topics', period: 'Weekly', category: 'Career', milestones: [
+  { id: 2, title: 'Finish 3 backend topics', category: 'Career', milestones: [
     { id: 201, title: 'Study REST API design', done: true },
     { id: 202, title: 'Practice database indexing', done: false },
     { id: 203, title: 'Review authentication patterns', done: false },
   ] },
-  { id: 3, title: 'Build a substantial backend project', period: 'Long-term', category: 'Career', milestones: [
+  { id: 3, title: 'Build a substantial backend project', category: 'Career', milestones: [
     { id: 301, title: 'Define project requirements', done: true },
     { id: 302, title: 'Design the data model', done: true },
     { id: 303, title: 'Implement core API endpoints', done: false },
@@ -99,14 +115,17 @@ function useStoredState<T>(key: string, initial: T, migrate?: (value: unknown) =
 function migrateGoals(value: unknown): Goal[] {
   if (!Array.isArray(value)) return initialGoals
   return value.map((entry, index) => {
-    const goal = entry as Partial<Goal> & { target?: number; completed?: number }
-    if (Array.isArray(goal.milestones)) return goal as Goal
+    const goal = entry as Partial<Goal> & { target?: number; completed?: number; period?: string }
+    if (Array.isArray(goal.milestones)) {
+      const migratedGoal = { ...goal }
+      delete migratedGoal.period
+      return migratedGoal as Goal
+    }
     const target = Math.max(1, Number(goal.target) || 1)
     const completed = Math.min(target, Math.max(0, Number(goal.completed) || 0))
     return {
       id: Number(goal.id) || Date.now() + index,
       title: typeof goal.title === 'string' ? goal.title : 'Untitled goal',
-      period: goal.period ?? 'Monthly',
       category: typeof goal.category === 'string' ? goal.category : 'Learning',
       milestones: Array.from({ length: target }, (_, milestoneIndex) => ({
         id: Date.now() + index * 100 + milestoneIndex,
@@ -148,6 +167,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [editingTaskId, setEditingTaskId] = useState<number | null>(null)
   const [editingGoalId, setEditingGoalId] = useState<number | null>(null)
   const [editingEventId, setEditingEventId] = useState<number | null>(null)
+  const [shortcutRepeatKey, setShortcutRepeatKey] = useState<string | null>(null)
   const [keyboardTaskId, setKeyboardTaskId] = useState<number | null>(null)
   const [keyboardEventId, setKeyboardEventId] = useState<number | null>(null)
   const [expandedGoalIds, setExpandedGoalIds] = useState<number[]>([])
@@ -158,6 +178,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [search, setSearch] = useState('')
   const [taskFilter, setTaskFilter] = useState<'All' | 'Today' | 'Backlog' | 'Completed'>('All')
   const [goalCategoryFilter, setGoalCategoryFilter] = useState<string>('All')
+  const [showCompletedGoals, setShowCompletedGoals] = useState(true)
   const [eventsView, setEventsView] = useState<'List' | 'Calendar'>('List')
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date()
@@ -165,7 +186,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   })
   const [openCalendarDate, setOpenCalendarDate] = useState<string | null>(null)
   const [taskDraft, setTaskDraft] = useState<TaskDraft>({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
-  const [goalDraft, setGoalDraft] = useState<GoalDraft>({ title: '', period: 'Monthly', category: 'Learning', milestones: [{ id: 0, title: '', done: false }] })
+  const [goalDraft, setGoalDraft] = useState<GoalDraft>({ title: '', category: 'Learning', milestones: [{ id: 0, title: '', done: false }] })
   const [eventDraft, setEventDraft] = useState<EventDraft>({ title: '', startsAt: '', location: '', notes: '' })
   const [currentTime, setCurrentTime] = useState(() => Date.now())
   const todayDateKey = toLocalDateKey(new Date(currentTime))
@@ -193,6 +214,12 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target
+      const priority = priorityFromShortcut(event.code, event.key)
+      if (showTaskForm && priority && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault()
+        setTaskDraft((draft) => ({ ...draft, priority }))
+        return
+      }
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
 
       const key = event.key.toLowerCase()
@@ -207,12 +234,6 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           setEditingTaskId(null)
           setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
           setShowTaskForm(true)
-        } else if (key === 'g' && event.shiftKey) {
-          event.preventDefault()
-          setEditingGoalId(null)
-          setGoalDraft({ title: '', period: 'Monthly', category: 'Learning', milestones: [{ id: Date.now(), title: '', done: false }] })
-          setActiveView('Goals')
-          setShowGoalForm(true)
         } else if (key === 's' && event.shiftKey) {
           event.preventDefault()
           setShowSettings(true)
@@ -238,6 +259,21 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         return
       }
 
+      if (!hasOpenPanel && key === 'n') {
+        event.preventDefault()
+        if (event.shiftKey) {
+          setEditingEventId(null)
+          setEventDraft({ title: '', startsAt: '', location: '', notes: '' })
+          setActiveView('Events')
+          setShowEventForm(true)
+        } else {
+          setEditingTaskId(null)
+          setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
+          setShowTaskForm(true)
+        }
+        return
+      }
+
       const onActionControl = target instanceof HTMLElement && target.closest('button, a, [role="button"]')
       const eventShortcut = activeView === 'Events' && ['j', 'k', 'arrowdown', 'arrowup', 'e', 'delete'].includes(key)
       const editShortcut = key === 'e' && !event.shiftKey
@@ -259,11 +295,6 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         event.preventDefault()
         setShowSearch(true)
         setSearch('')
-      } else if (key === 'n') {
-        event.preventDefault()
-        setEditingTaskId(null)
-        setTaskDraft({ title: '', category: 'Learning', duration: 30, priority: 'Medium' })
-        setShowTaskForm(true)
       } else if ((key === 'j' || key === 'k' || event.key === 'ArrowDown' || event.key === 'ArrowUp') && activeView === 'Events') {
         const keyboardEvents = eventsView === 'List'
           ? events.filter((item) => new Date(item.startsAt).getTime() > currentTime)
@@ -295,6 +326,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         const selectedEvent = events.find((item) => item.id === keyboardEventId)
         if (selectedEvent) {
           event.preventDefault()
+          setShortcutRepeatKey('e')
           setOpenCalendarDate(null)
           setEditingEventId(selectedEvent.id)
           setEventDraft({ title: selectedEvent.title, startsAt: selectedEvent.startsAt, location: selectedEvent.location, notes: selectedEvent.notes })
@@ -332,6 +364,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         const task = tasks.find((item) => item.id === keyboardTaskId)
         if (task) {
           event.preventDefault()
+          setShortcutRepeatKey('e')
           setEditingTaskId(task.id)
           setTaskDraft({ title: task.title, category: task.category, duration: task.duration, priority: task.priority })
           setShowTaskForm(true)
@@ -346,8 +379,15 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         }
       }
     }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 'e') setShortcutRepeatKey(null)
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
+    }
   }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, openCalendarDate, search, setEvents, setTasks, showEventForm, showGoalForm, showSearch, showSettings, showTaskForm, taskFilter, tasks, timerPaused, timerRunning, todayDateKey])
 
   useLayoutEffect(() => {
@@ -526,6 +566,27 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     setShowEventForm(false)
   }
 
+  const openSearchResult = (result: SearchResult) => {
+    setShowSearch(false)
+    setSearch('')
+    if (result.kind === 'Task') {
+      setActiveView('Tasks')
+      setTaskFilter('All')
+      setKeyboardTaskId(result.item.id)
+    } else if (result.kind === 'Event') {
+      const date = new Date(result.item.startsAt)
+      setActiveView('Events')
+      setEventsView('Calendar')
+      setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1))
+      setKeyboardEventId(result.item.id)
+      setOpenCalendarDate(toLocalDateKey(date))
+    } else {
+      setActiveView('Goals')
+      setGoalCategoryFilter('All')
+      setExpandedGoalIds((ids) => ids.includes(result.item.id) ? ids : [...ids, result.item.id])
+    }
+  }
+
   const addGoal = () => {
     const milestones = goalDraft.milestones
       .filter((milestone) => milestone.title.trim())
@@ -533,19 +594,19 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     if (!goalDraft.title.trim() || milestones.length === 0) return
     if (editingGoalId !== null) {
       setGoals((items) => items.map((goal) => goal.id === editingGoalId
-        ? { ...goal, title: goalDraft.title.trim(), period: goalDraft.period, category: goalDraft.category, milestones }
+        ? { ...goal, title: goalDraft.title.trim(), category: goalDraft.category, milestones }
         : goal))
       setEditingGoalId(null)
     } else {
-      setGoals((items) => [...items, { id: Date.now(), title: goalDraft.title.trim(), period: goalDraft.period, category: goalDraft.category, milestones: milestones.map((milestone, index) => ({ ...milestone, id: Date.now() + index, done: false })) }])
+      setGoals((items) => [...items, { id: Date.now(), title: goalDraft.title.trim(), category: goalDraft.category, milestones: milestones.map((milestone, index) => ({ ...milestone, id: Date.now() + index, done: false })) }])
     }
-    setGoalDraft({ title: '', period: 'Monthly', category: 'Learning', milestones: [{ id: 0, title: '', done: false }] })
+    setGoalDraft({ title: '', category: 'Learning', milestones: [{ id: 0, title: '', done: false }] })
     setShowGoalForm(false)
   }
 
   const startEditGoal = (goal: Goal) => {
     setEditingGoalId(goal.id)
-    setGoalDraft({ title: goal.title, period: goal.period, category: goal.category, milestones: goal.milestones.map((milestone) => ({ ...milestone })) })
+    setGoalDraft({ title: goal.title, category: goal.category, milestones: goal.milestones.map((milestone) => ({ ...milestone })) })
     setShowGoalForm(true)
   }
 
@@ -593,6 +654,38 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     && task.title.toLowerCase().includes(search.toLowerCase())
   ))
   const filteredGoals = goalCategoryFilter === 'All' ? goals : goals.filter((goal) => goal.category === goalCategoryFilter)
+  const activeGoals = filteredGoals.filter((goal) => !isGoalComplete(goal))
+  const completedGoals = filteredGoals.filter(isGoalComplete)
+  const renderGoalCard = (goal: Goal) => {
+    const completedMilestones = goal.milestones.filter((milestone) => milestone.done).length
+    const percent = goal.milestones.length ? Math.round(completedMilestones / goal.milestones.length * 100) : 0
+    const expanded = expandedGoalIds.includes(goal.id)
+    const nextMilestone = goal.milestones.find((milestone) => !milestone.done)
+    const visibleMilestones = expanded ? goal.milestones : nextMilestone ? [nextMilestone] : []
+
+    return <article className={isGoalComplete(goal) ? 'goal-card complete' : 'goal-card'} key={goal.id}>
+      <div className="goal-title-row">
+        <h2>{goal.title}</h2>
+        <span className={`goal-category ${goal.category.toLowerCase()}`}>{goal.category}</span>
+      </div>
+      <div className="goal-progress-label"><span>{completedMilestones} of {goal.milestones.length} milestones</span><strong>{percent}%</strong></div>
+      <div className="goal-track"><div style={{ width: `${percent}%` }} /></div>
+      <div className="goal-status">{isGoalComplete(goal) ? 'Completed' : percent >= 50 ? 'On track' : 'In progress'}</div>
+      <ul className="goal-milestones">{visibleMilestones.map((milestone) => <li key={milestone.id}>
+        <button className={milestone.done ? 'milestone-toggle done' : 'milestone-toggle'} aria-label={`${milestone.done ? 'Mark incomplete' : 'Complete'} ${milestone.title}`} onClick={() => setGoals((items) => items.map((item) => item.id === goal.id ? { ...item, milestones: item.milestones.map((entry) => entry.id === milestone.id ? { ...entry, done: !entry.done } : entry) } : item))}>{milestone.done && <Check size={12} />}</button>
+        <span className={milestone.done ? 'milestone-title done' : 'milestone-title'}>{milestone.title}</span>
+      </li>)}
+        {!expanded && !nextMilestone && <li className="all-milestones-done">All milestones complete</li>}
+      </ul>
+      <div className={goal.milestones.length > 1 ? 'goal-card-footer' : 'goal-card-footer actions-only'}>
+        {goal.milestones.length > 1 && <button className="milestone-expand" onClick={() => setExpandedGoalIds((ids) => expanded ? ids.filter((id) => id !== goal.id) : [...ids, goal.id])}>{expanded ? 'Hide milestones' : `View all ${goal.milestones.length} milestones`}</button>}
+        <div className="goal-actions">
+          <button type="button" className="goal-edit" onClick={() => startEditGoal(goal)} aria-label={`Edit ${goal.title}`} title={`Edit ${goal.title}`}><Pencil size={14} /></button>
+          <button type="button" className="goal-delete" onClick={() => setGoals((items) => items.filter((item) => item.id !== goal.id))} aria-label={`Delete ${goal.title}`} title={`Delete ${goal.title}`}><Trash2 size={14} /></button>
+        </div>
+      </div>
+    </article>
+  }
   const todaySessionDate = new Date(currentTime).toISOString().slice(0, 10)
   const todaySessions = sessions.filter((session) => session.date === todaySessionDate)
   const todaySeconds = todaySessions.reduce((sum, session) => sum + session.seconds, 0)
@@ -640,8 +733,15 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     seconds: lastSevenSessions.filter((session) => session.category === category).reduce((sum, session) => sum + session.seconds, 0),
   })).filter((item) => item.seconds > 0)
   const categoryDistribution = categoryMinutes.map((item) => ({ ...item, percent: Math.round(item.seconds / weekProductiveSeconds * 100) }))
-  const searchResults = useMemo(() => [...tasks.map((task) => task.title), ...goals.map((goal) => goal.title)]
-    .filter((item) => item.toLowerCase().includes(search.toLowerCase())), [tasks, goals, search])
+  const searchResults = useMemo<SearchResult[]>(() => {
+    const query = search.trim().toLowerCase()
+    const matches = (...values: Array<string | number>) => !query || values.some((value) => String(value).toLowerCase().includes(query))
+    return [
+      ...tasks.filter((task) => matches(task.title, task.category, task.priority, task.duration)).map((item) => ({ kind: 'Task' as const, item })),
+      ...events.filter((item) => matches(item.title, item.startsAt, item.location, item.notes)).map((item) => ({ kind: 'Event' as const, item })),
+      ...goals.filter((goal) => matches(goal.title, goal.category, ...goal.milestones.map((milestone) => milestone.title))).map((item) => ({ kind: 'Goal' as const, item })),
+    ]
+  }, [tasks, events, goals, search])
   const hasHomeLeftWidgets = homeWidgets.progress || homeWidgets.tasks
   const hasHomeRightWidgets = homeWidgets.focus || homeWidgets.productiveTime || homeWidgets.events
   const homeLayoutClass = !hasHomeLeftWidgets ? 'right-only' : !hasHomeRightWidgets ? 'left-only' : ''
@@ -877,28 +977,24 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <div className="goal-toolbar"><div className="goal-category-filters" aria-label="Filter goals by category">
               {['All', ...goalCategories].map((category) => <button key={category} className={goalCategoryFilter === category ? 'active' : ''} onClick={() => setGoalCategoryFilter(category)}>{category}</button>)}
             </div><span>{filteredGoals.length} {filteredGoals.length === 1 ? 'goal' : 'goals'}</span></div>
-            <div className="goals-grid">{filteredGoals.map((goal) => {
-              const completedMilestones = goal.milestones.filter((milestone) => milestone.done).length
-              const percent = goal.milestones.length ? Math.round(completedMilestones / goal.milestones.length * 100) : 0
-              const expanded = expandedGoalIds.includes(goal.id)
-              const nextMilestone = goal.milestones.find((milestone) => !milestone.done)
-              const visibleMilestones = expanded ? goal.milestones : nextMilestone ? [nextMilestone] : []
-              return <article className={percent === 100 ? 'goal-card complete' : 'goal-card'} key={goal.id}>
-                <div className="goal-meta"><span>{goal.period}</span><span className={`goal-category ${goal.category.toLowerCase()}`}>{goal.category}</span></div>
-                <h2>{goal.title}</h2>
-                <div className="goal-progress-label"><span>{completedMilestones} of {goal.milestones.length} milestones</span><strong>{percent}%</strong></div>
-                <div className="goal-track"><div style={{ width: `${percent}%` }} /></div>
-                <div className="goal-status">{percent === 100 ? 'Completed' : percent >= 50 ? 'On track' : 'In progress'}</div>
-                <ul className="goal-milestones">{visibleMilestones.map((milestone) => <li key={milestone.id}>
-                  <button className={milestone.done ? 'milestone-toggle done' : 'milestone-toggle'} aria-label={`${milestone.done ? 'Mark incomplete' : 'Complete'} ${milestone.title}`} onClick={() => setGoals((items) => items.map((item) => item.id === goal.id ? { ...item, milestones: item.milestones.map((entry) => entry.id === milestone.id ? { ...entry, done: !entry.done } : entry) } : item))}>{milestone.done && <Check size={12} />}</button>
-                  <span className={milestone.done ? 'milestone-title done' : 'milestone-title'}>{milestone.title}</span>
-                </li>)}
-                  {!expanded && !nextMilestone && <li className="all-milestones-done">All milestones complete</li>}
-                </ul>
-                {goal.milestones.length > 1 && <button className="milestone-expand" onClick={() => setExpandedGoalIds((ids) => expanded ? ids.filter((id) => id !== goal.id) : [...ids, goal.id])}>{expanded ? 'Hide milestones' : `View all ${goal.milestones.length} milestones`}</button>}
-                <div className="goal-actions"><button className="goal-edit" onClick={() => startEditGoal(goal)} aria-label={`Edit ${goal.title}`}><Pencil size={13} /> Edit</button><button className="goal-delete" onClick={() => setGoals((items) => items.filter((item) => item.id !== goal.id))} aria-label={`Delete ${goal.title}`}><Trash2 size={13} /> Delete</button></div>
-              </article>
-            })}</div>
+            {activeGoals.length > 0
+              ? <div className="goals-grid">{activeGoals.map(renderGoalCard)}</div>
+              : <div className="empty-state">No active goals in this category.</div>}
+            <section className="completed-goals-section" aria-label="Completed goals">
+              <div className="completed-goals-divider">
+                <span aria-hidden="true" />
+                <button type="button" aria-expanded={showCompletedGoals} aria-controls="completed-goals-list" onClick={() => setShowCompletedGoals((shown) => !shown)}>
+                  <span>Completed goals ({completedGoals.length})</span>
+                  <ChevronDown size={15} className={showCompletedGoals ? 'expanded' : ''} />
+                </button>
+                <span aria-hidden="true" />
+              </div>
+              <div id="completed-goals-list" hidden={!showCompletedGoals}>
+                {completedGoals.length > 0
+                  ? <div className="goals-grid">{completedGoals.map(renderGoalCard)}</div>
+                  : <div className="empty-state">No completed goals yet.</div>}
+              </div>
+            </section>
           </section>
         )}
 
@@ -941,12 +1037,12 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
 
       {showTaskForm && <div className="modal-backdrop task-editor-overlay" onMouseDown={cancelTaskForm}>
         <div className="task-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="task-editor-title" onMouseDown={(event) => event.stopPropagation()}>
-          <TaskForm draft={taskDraft} setDraft={setTaskDraft} isEditing={editingTaskId !== null} onAdd={addTask} onCancel={cancelTaskForm} />
+          <TaskForm draft={taskDraft} setDraft={setTaskDraft} isEditing={editingTaskId !== null} shortcutRepeatKey={shortcutRepeatKey} onAdd={addTask} onCancel={cancelTaskForm} />
         </div>
       </div>}
       {showEventForm && <div className="modal-backdrop event-editor-overlay" onMouseDown={cancelEventForm}>
         <div className="event-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="event-editor-title" onMouseDown={(event) => event.stopPropagation()}>
-          <EventForm draft={eventDraft} setDraft={setEventDraft} isEditing={editingEventId !== null} onSave={saveEvent} onCancel={cancelEventForm} />
+          <EventForm draft={eventDraft} setDraft={setEventDraft} isEditing={editingEventId !== null} shortcutRepeatKey={shortcutRepeatKey} onSave={saveEvent} onCancel={cancelEventForm} />
         </div>
       </div>}
       {openCalendarDate && <div className="modal-backdrop calendar-events-overlay" onMouseDown={() => setOpenCalendarDate(null)}>
@@ -979,7 +1075,23 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           })}{!openCalendarEvents.length && <div className="calendar-popup-empty">No events scheduled for this date.</div>}</div>
         </section>
       </div>}
-      {showSearch && <div className="modal-backdrop" onMouseDown={() => setShowSearch(false)}><div className="modal search-modal" onMouseDown={(event) => event.stopPropagation()}><div className="modal-search"><Search size={17} /><input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tasks and goals" /><button onClick={() => setShowSearch(false)}><X size={16} /></button></div><div className="search-results">{searchResults.length ? searchResults.map((result) => <button key={result} onClick={() => { setShowSearch(false); setActiveView(goals.some((goal) => goal.title === result) ? 'Goals' : 'Tasks') }}>{result}</button>) : <span>No results found</span>}</div></div></div>}
+      {showSearch && <div className="modal-backdrop" onMouseDown={() => setShowSearch(false)}>
+        <div className="modal search-modal" onMouseDown={(event) => event.stopPropagation()}>
+          <div className="modal-search">
+            <Search size={17} />
+            <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
+              if (event.key === 'Enter' && searchResults[0]) {
+                event.preventDefault()
+                openSearchResult(searchResults[0])
+              }
+            }} placeholder="Search tasks, events, and goals" />
+            <button onClick={() => setShowSearch(false)}><X size={16} /></button>
+          </div>
+          <div className="search-results">{searchResults.length ? searchResults.map((result) => <button key={`${result.kind}-${result.item.id}`} onClick={() => openSearchResult(result)}>
+            <span>{result.item.title}</span><small>{result.kind}</small>
+          </button>) : <span>No results found</span>}</div>
+        </div>
+      </div>}
       {showSettings && <div className="modal-backdrop settings-overlay" onMouseDown={() => setShowSettings(false)}>
         <div className="modal settings-modal" onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-header"><h2>Settings</h2><button onClick={() => setShowSettings(false)}><X size={16} /></button></div>
@@ -1007,8 +1119,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
               <div><span>Switch views: Home / Today, Tasks / Backlog, Events, Goals, Focus, Insights</span><kbd>H · T · V · G · F · I</kbd></div>
               <div><span>Switch views</span><kbd>⌘ / Ctrl + 1–6</kbd></div>
               <div><span>New task</span><kbd>⌘ / Ctrl + N · N</kbd></div>
-              <div><span>New goal</span><kbd>⌘ / Ctrl + Shift + G</kbd></div>
-              <div><span>New event</span><kbd>⌘ / Ctrl + Shift + E</kbd></div>
+              <div><span>New event</span><kbd>Shift + N · ⌘ / Ctrl + Shift + E</kbd></div>
               <div><span>Open settings</span><kbd>⌘ / Ctrl + Shift + S</kbd></div>
               <div><span>Start, pause, or resume focus</span><kbd>Space</kbd></div>
               <div><span>Search</span><kbd>/</kbd></div>
@@ -1021,7 +1132,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
               <div><span>Show shortcut help</span><kbd>?</kbd></div>
               <div><span>Close open panels</span><kbd>Esc</kbd></div>
             </div>
-            <p>Global shortcuts pause while you type in an input, textarea, or select. Task priority keys 1–3 work outside text fields; Option / Alt + 1–3 also works while typing.</p>
+            <p>Global shortcuts pause while you type in an input, textarea, or select. Task priority keys 1–3 work outside text fields; Option / Alt + 1–3 works anywhere while the task editor is open.</p>
           </section>
           <button className="primary-button" onClick={() => setShowSettings(false)}>Save settings</button>
         </div>
@@ -1030,8 +1141,13 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   )
 }
 
-function TaskForm({ draft, setDraft, isEditing, onAdd, onCancel }: { draft: TaskDraft; setDraft: (draft: TaskDraft) => void; isEditing: boolean; onAdd: () => void; onCancel: () => void }) {
+function TaskForm({ draft, setDraft, isEditing, shortcutRepeatKey, onAdd, onCancel }: { draft: TaskDraft; setDraft: (draft: TaskDraft) => void; isEditing: boolean; shortcutRepeatKey: string | null; onAdd: () => void; onCancel: () => void }) {
   return <form className="task-editor" onSubmit={(event) => { event.preventDefault(); onAdd() }} onKeyDown={(event) => {
+    if (event.repeat && shortcutRepeatKey === event.key.toLowerCase()) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -1043,15 +1159,10 @@ function TaskForm({ draft, setDraft, isEditing, onAdd, onCancel }: { draft: Task
       event.currentTarget.requestSubmit()
       return
     }
-    const priorityKey = event.code === 'Digit1' || event.code === 'Numpad1' ? '1'
-      : event.code === 'Digit2' || event.code === 'Numpad2' ? '2'
-        : event.code === 'Digit3' || event.code === 'Numpad3' ? '3'
-          : /^[1-3]$/.test(event.key) ? event.key : null
-    const priority = priorityKey === '1' ? 'High' : priorityKey === '2' ? 'Medium' : priorityKey === '3' ? 'Low' : null
+    const priority = priorityFromShortcut(event.code, event.key)
     const textFieldFocused = event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')
-    const optionPriorityShortcut = event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
     const focusedPriorityShortcut = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !textFieldFocused
-    if (priority && (optionPriorityShortcut || focusedPriorityShortcut)) {
+    if (priority && focusedPriorityShortcut) {
       event.preventDefault()
       setDraft({ ...draft, priority })
     }
@@ -1068,9 +1179,12 @@ function TaskForm({ draft, setDraft, isEditing, onAdd, onCancel }: { draft: Task
   </form>
 }
 
-function EventForm({ draft, setDraft, isEditing, onSave, onCancel }: { draft: EventDraft; setDraft: (draft: EventDraft) => void; isEditing: boolean; onSave: () => void; onCancel: () => void }) {
+function EventForm({ draft, setDraft, isEditing, shortcutRepeatKey, onSave, onCancel }: { draft: EventDraft; setDraft: (draft: EventDraft) => void; isEditing: boolean; shortcutRepeatKey: string | null; onSave: () => void; onCancel: () => void }) {
   return <form className="event-editor" onSubmit={(event) => { event.preventDefault(); onSave() }} onKeyDown={(event) => {
-    if (event.key === 'Escape') {
+    if (event.repeat && shortcutRepeatKey === event.key.toLowerCase()) {
+      event.preventDefault()
+      event.stopPropagation()
+    } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
       onCancel()
@@ -1106,7 +1220,6 @@ function GoalForm({ draft, setDraft, onAdd, onCancel }: { draft: GoalDraft; setD
   return <div className="goal-form">
     <div className="goal-form-fields">
       <input autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="Goal name" />
-      <select value={draft.period} onChange={(event) => setDraft({ ...draft, period: event.target.value as Goal['period'] })}><option>Monthly</option><option>Weekly</option><option>Long-term</option></select>
       <select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })}><option>Learning</option><option>Education</option><option>Career</option><option>Fitness</option><option>Personal</option></select>
     </div>
     <div className="milestone-editor">

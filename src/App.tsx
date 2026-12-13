@@ -69,36 +69,33 @@ function isGoalComplete(goal: Goal) {
 }
 
 const initialTasks: Task[] = [
-  { id: 1, title: 'Complete NIMCET mathematics', duration: 60, done: true, priority: 'High', today: true },
-  { id: 2, title: 'Practice DSA problems', duration: 45, done: true, priority: 'High', today: true },
-  { id: 3, title: 'Read backend documentation', duration: 60, done: false, priority: 'Medium', today: true },
-  { id: 4, title: 'Gym workout', duration: 90, done: false, priority: 'High', today: true },
-  { id: 5, title: 'Read 10 pages of a book', duration: 20, done: false, priority: 'Low', today: true },
+  { id: 1, title: 'Review priorities', duration: 15, done: false, priority: 'High', today: true },
+  { id: 2, title: 'Make progress on a project', duration: 60, done: false, priority: 'High', today: true },
+  { id: 3, title: 'Organize notes and ideas', duration: 30, done: false, priority: 'Medium', today: true },
+  { id: 4, title: 'Take a short break', duration: 15, done: false, priority: 'Low', today: true },
+  { id: 5, title: 'Plan next steps', duration: 20, done: false, priority: 'Medium', today: true },
 ]
 
 const initialGoals: Goal[] = [
   {
-    id: 1, title: 'Complete NIMCET algebra', category: 'Learning', milestones: [
-      { id: 101, title: 'Review linear equations', done: true },
-      { id: 102, title: 'Practice quadratic equations', done: true },
-      { id: 103, title: 'Study sequences and series', done: true },
-      { id: 104, title: 'Complete a timed algebra set', done: false },
+    id: 1, title: 'Build a consistent routine', category: 'Personal', milestones: [
+      { id: 101, title: 'Choose a daily schedule', done: false },
+      { id: 102, title: 'Set aside time for priorities', done: false },
+      { id: 103, title: 'Review progress each week', done: false },
     ]
   },
   {
-    id: 2, title: 'Finish 3 backend topics', category: 'Career', milestones: [
-      { id: 201, title: 'Study REST API design', done: true },
-      { id: 202, title: 'Practice database indexing', done: false },
-      { id: 203, title: 'Review authentication patterns', done: false },
+    id: 2, title: 'Learn something new', category: 'Learning', milestones: [
+      { id: 201, title: 'Choose a topic', done: false },
+      { id: 202, title: 'Create a learning plan', done: false },
+      { id: 203, title: 'Practice and review', done: false },
     ]
   },
   {
-    id: 3, title: 'Build a substantial backend project', category: 'Career', milestones: [
-      { id: 301, title: 'Define project requirements', done: true },
-      { id: 302, title: 'Design the data model', done: true },
-      { id: 303, title: 'Implement core API endpoints', done: false },
-      { id: 304, title: 'Add authentication and authorization', done: false },
-      { id: 305, title: 'Write tests and deploy', done: false },
+    id: 3, title: 'Complete a personal project', category: 'Personal', milestones: [
+      { id: 301, title: 'Define the project scope', done: false },
+      { id: 302, title: 'Break the work into tasks', done: false },
+      { id: 303, title: 'Finish and review the project', done: false },
     ]
   },
 ]
@@ -199,8 +196,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [sessions, setSessions] = useStoredState<Session[]>(getUserStorageKey(user.id, 'ep-sessions'), [], migrateSessions)
   const capacityStorageKey = getUserStorageKey(user.id, 'ep-capacity')
   const [capacity, setCapacity] = useStoredState(capacityStorageKey, 180)
-  const [profileName, setProfileName] = useStoredState(getUserStorageKey(user.id, 'ep-profile-name'), 'Tanveer')
-  const [workspaceName, setWorkspaceName] = useStoredState(getUserStorageKey(user.id, 'ep-workspace-name'), 'Personal workspace')
+  const [profileName, setProfileName] = useStoredState(getUserStorageKey(user.id, 'ep-profile-name'), 'Alex')
+  const [workspaceName, setWorkspaceName] = useStoredState(getUserStorageKey(user.id, 'ep-workspace-name'), 'Easy Progress')
   const [homeWidgets, setHomeWidgets] = useStoredState<HomeWidgets>(getUserStorageKey(user.id, 'ep-home-widgets'), defaultHomeWidgets)
   const [theme, setTheme] = useStoredState<ThemePreference>(getUserStorageKey(user.id, 'ep-theme'), 'light')
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() => (
@@ -240,8 +237,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     setEvents(migrateEvents(data['ep-events']))
     setSessions(migrateSessions(data['ep-sessions']))
     setCapacity(typeof data['ep-capacity'] === 'number' && Number.isFinite(data['ep-capacity']) ? data['ep-capacity'] : 180)
-    setProfileName(typeof data['ep-profile-name'] === 'string' ? data['ep-profile-name'] : 'Tanveer')
-    setWorkspaceName(typeof data['ep-workspace-name'] === 'string' ? data['ep-workspace-name'] : 'Personal workspace')
+    setProfileName(typeof data['ep-profile-name'] === 'string' ? data['ep-profile-name'] : 'Alex')
+    setWorkspaceName(typeof data['ep-workspace-name'] === 'string' ? data['ep-workspace-name'] : 'Easy Progress')
     setHomeWidgets(migrateHomeWidgets(data['ep-home-widgets']))
     setTheme(data['ep-theme'] === 'dark' || data['ep-theme'] === 'auto' ? data['ep-theme'] : 'light')
     setAccent(data['ep-accent'] === 'Green' || data['ep-accent'] === 'Purple' || data['ep-accent'] === 'Amber' ? data['ep-accent'] : 'Blue')

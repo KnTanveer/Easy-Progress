@@ -260,6 +260,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [keyboardEventId, setKeyboardEventId] = useState<number | null>(null)
   const [expandedGoalIds, setExpandedGoalIds] = useState<number[]>([])
   const [showInsights, setShowInsights] = useState(true)
+  const [insightPeriod, setInsightPeriod] = useState<'week' | 'month' | 'year'>('week')
+  const [insightPeriodOffset, setInsightPeriodOffset] = useState(0)
   const taskRowRefs = useRef(new Map<number, HTMLDivElement>())
   const previousTaskPositions = useRef(new Map<number, number>())
   const [showSearch, setShowSearch] = useState(false)
@@ -923,26 +925,80 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const calendarWeekCount = calendarCellCount / 7
   const calendarPreviewLimit = 2
   const calendarCells = Array.from({ length: calendarCellCount }, (_, index) => index < monthStart.getDay() || index >= monthStart.getDay() + daysInCalendarMonth ? null : index - monthStart.getDay() + 1)
-  const lastSevenDateKeys = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(currentTime)
-    date.setDate(date.getDate() - (6 - index))
-    return date.toISOString().slice(0, 10)
-  })
-  const lastSevenSessions = sessions.filter((session) => lastSevenDateKeys.includes(session.date))
-  const weeklyBars = lastSevenDateKeys.map((date) => {
-    const seconds = lastSevenSessions.filter((session) => session.date === date).reduce((sum, session) => sum + session.seconds, 0)
-    return {
-      date,
-      label: new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' }),
-      seconds,
-    }
-  })
-  const weekProductiveSeconds = weeklyBars.reduce((sum, day) => sum + day.seconds, 0)
-  const maxDailySeconds = Math.max(0, ...weeklyBars.map((day) => day.seconds))
-  const weeklyCompletedTaskCount = tasks.filter((task) => task.done && task.completedAt && lastSevenDateKeys.includes(task.completedAt.slice(0, 10))).length
-  const averageSessionMinutes = lastSevenSessions.length
-    ? Math.round(weekProductiveSeconds / lastSevenSessions.length / 60)
+  const currentUtcDate = new Date(currentTime)
+  let insightStart: Date
+  let insightEnd: Date
+  if (insightPeriod === 'week') {
+    insightStart = new Date(Date.UTC(currentUtcDate.getUTCFullYear(), currentUtcDate.getUTCMonth(), currentUtcDate.getUTCDate()))
+    insightStart.setUTCDate(insightStart.getUTCDate() - (insightStart.getUTCDay() + 6) % 7 + insightPeriodOffset * 7)
+    insightEnd = new Date(insightStart)
+    insightEnd.setUTCDate(insightEnd.getUTCDate() + 7)
+  } else if (insightPeriod === 'month') {
+    insightStart = new Date(Date.UTC(currentUtcDate.getUTCFullYear(), currentUtcDate.getUTCMonth() + insightPeriodOffset, 1))
+    insightEnd = new Date(Date.UTC(insightStart.getUTCFullYear(), insightStart.getUTCMonth() + 1, 1))
+  } else {
+    insightStart = new Date(Date.UTC(currentUtcDate.getUTCFullYear() + insightPeriodOffset, 0, 1))
+    insightEnd = new Date(Date.UTC(insightStart.getUTCFullYear() + 1, 0, 1))
+  }
+  const insightStartKey = insightStart.toISOString().slice(0, 10)
+  const insightEndKey = insightEnd.toISOString().slice(0, 10)
+  const periodSessions = sessions.filter((session) => session.date >= insightStartKey && session.date < insightEndKey)
+  const periodTasksCompleted = tasks.filter((task) => (
+    task.done && task.completedAt
+    && task.completedAt.slice(0, 10) >= insightStartKey
+    && task.completedAt.slice(0, 10) < insightEndKey
+  )).length
+  const periodFocusSeconds = periodSessions.reduce((sum, session) => sum + session.seconds, 0)
+  const periodAverageSessionMinutes = periodSessions.length
+    ? Math.round(periodFocusSeconds / periodSessions.length / 60)
     : 0
+  const periodLongestSessionSeconds = Math.max(0, ...periodSessions.map((session) => session.seconds))
+  const periodDays = Math.max(1, Math.ceil((Math.min(currentTime + 1, insightEnd.getTime()) - insightStart.getTime()) / 86_400_000))
+  const periodAverageDailyMinutes = Math.floor(periodFocusSeconds / periodDays / 60)
+  const periodTaskTotals = new Map<string, number>()
+  periodSessions.forEach((session) => periodTaskTotals.set(session.task, (periodTaskTotals.get(session.task) ?? 0) + session.seconds))
+  const periodTopTask = [...periodTaskTotals.entries()].sort((a, b) => b[1] - a[1])[0]
+  const periodSecondsByBucket = new Map<string, number>()
+  periodSessions.forEach((session) => {
+    const bucket = insightPeriod === 'week'
+      ? session.date
+      : insightPeriod === 'month'
+        ? String(Math.floor((Number(session.date.slice(-2)) - 1) / 7))
+        : session.date.slice(5, 7)
+    periodSecondsByBucket.set(bucket, (periodSecondsByBucket.get(bucket) ?? 0) + session.seconds)
+  })
+  const periodBars = insightPeriod === 'week'
+    ? Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(insightStart)
+      date.setUTCDate(date.getUTCDate() + index)
+      const dateKey = date.toISOString().slice(0, 10)
+      return {
+        label: date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+        seconds: periodSecondsByBucket.get(dateKey) ?? 0,
+      }
+    })
+    : insightPeriod === 'month'
+      ? Array.from({ length: Math.ceil((insightEnd.getTime() - insightStart.getTime()) / 86_400_000 / 7) }, (_, index) => {
+        const firstDay = index * 7 + 1
+        const lastDay = Math.min(firstDay + 6, new Date(Date.UTC(insightStart.getUTCFullYear(), insightStart.getUTCMonth() + 1, 0)).getUTCDate())
+        return {
+          label: `${firstDay}-${lastDay}`,
+          seconds: periodSecondsByBucket.get(String(index)) ?? 0,
+        }
+      })
+      : Array.from({ length: 12 }, (_, index) => {
+        const month = new Date(Date.UTC(insightStart.getUTCFullYear(), index, 1))
+        return {
+          label: month.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
+          seconds: periodSecondsByBucket.get(String(index + 1).padStart(2, '0')) ?? 0,
+        }
+      })
+  const maxPeriodBarSeconds = Math.max(0, ...periodBars.map((bar) => bar.seconds))
+  const periodLabel = insightPeriod === 'week'
+    ? `${insightStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} – ${new Date(insightEnd.getTime() - 86_400_000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`
+    : insightPeriod === 'month'
+      ? insightStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+      : String(insightStart.getUTCFullYear())
   const searchResults = useMemo<SearchResult[]>(() => {
     const query = search.trim().toLowerCase()
     const matches = (...values: Array<string | number>) => !query || values.some((value) => String(value).toLowerCase().includes(query))
@@ -1324,11 +1380,33 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                 <span aria-hidden="true" />
               </div>
               <div id="focus-insights-content" hidden={!showInsights}>
-                <header className="page-header"><div><p className="eyebrow">Last 7 days</p><h1>Insights</h1></div></header>
-                <div className="insight-stats"><div><span>Focus time · last 7 days</span><strong>{formatDuration(Math.floor(weekProductiveSeconds / 60))}</strong></div><div><span>Tasks completed · last 7 days</span><strong>{weeklyCompletedTaskCount}</strong></div><div><span>Daily average focus</span><strong>{formatDuration(Math.floor(weekProductiveSeconds / 7 / 60))}</strong></div></div>
+                <header className="page-header"><div><p className="eyebrow">Focus history</p><h1>Insights</h1></div></header>
+                <div className="insight-controls">
+                  <div className="segmented" role="group" aria-label="Insight period">
+                    {(['week', 'month', 'year'] as const).map((period) => <button
+                      type="button"
+                      className={insightPeriod === period ? 'active' : ''}
+                      aria-pressed={insightPeriod === period}
+                      key={period}
+                      onClick={() => { setInsightPeriod(period); setInsightPeriodOffset(0) }}
+                    >{period[0].toUpperCase() + period.slice(1)}</button>)}
+                  </div>
+                  <div className="insight-period-nav">
+                    <button type="button" aria-label={`Previous ${insightPeriod}`} onClick={() => setInsightPeriodOffset((offset) => offset - 1)}><ChevronLeft size={17} /></button>
+                    <strong>{periodLabel}</strong>
+                    <button type="button" aria-label={`Next ${insightPeriod}`} disabled={insightPeriodOffset >= 0} onClick={() => setInsightPeriodOffset((offset) => Math.min(0, offset + 1))}><ChevronRight size={17} /></button>
+                  </div>
+                </div>
+                <div className="insight-stats">
+                  <div><span>Focus time</span><strong>{formatDuration(Math.floor(periodFocusSeconds / 60))}</strong></div>
+                  <div><span>Sessions</span><strong>{periodSessions.length}</strong></div>
+                  <div><span>Tasks completed</span><strong>{periodTasksCompleted}</strong></div>
+                  <div><span>Average focus per day</span><strong>{formatDuration(periodAverageDailyMinutes)}</strong></div>
+                  <div><span>Average session</span><strong>{formatDuration(periodAverageSessionMinutes)}</strong></div>
+                </div>
                 <div className="insight-grid">
-                  <section className="chart-card"><h2>Focus time by day</h2>{weekProductiveSeconds ? <div className="bar-chart">{weeklyBars.map((day) => <div key={day.date} aria-label={`${day.label}: ${formatDuration(Math.floor(day.seconds / 60))}`}><small>{day.seconds ? formatDuration(Math.floor(day.seconds / 60)) : '—'}</small><div className={day.seconds ? 'chart-bar' : 'chart-bar empty'} style={{ height: maxDailySeconds ? `${day.seconds / maxDailySeconds * 100}%` : '0%' }} title={`${day.label}: ${formatDuration(Math.floor(day.seconds / 60))}`} /><span>{day.label}</span></div>)}</div> : <div className="chart-empty">Complete a focus session to see your weekly activity.</div>}</section>
-                  <section className="chart-card"><h2>Session summary</h2>{lastSevenSessions.length ? <div className="session-summary"><div><span>Sessions tracked</span><strong>{lastSevenSessions.length}</strong></div><div><span>Average session</span><strong>{formatDuration(averageSessionMinutes)}</strong></div></div> : <div className="chart-empty">Complete a focus session to see your weekly summary.</div>}</section>
+                  <section className="chart-card"><h2>Focus time by {insightPeriod === 'week' ? 'day' : insightPeriod === 'month' ? 'week' : 'month'}</h2>{periodFocusSeconds ? <div className={`bar-chart ${insightPeriod === 'month' ? 'month-bars' : insightPeriod === 'year' ? 'all-time-bars' : ''}`} style={{ gridTemplateColumns: `repeat(${periodBars.length}, minmax(0, 1fr))` }}>{periodBars.map((bar) => <div key={bar.label} aria-label={`${bar.label}: ${formatDuration(Math.floor(bar.seconds / 60))}`}><small>{bar.seconds ? formatDuration(Math.floor(bar.seconds / 60)) : '—'}</small><div className={bar.seconds ? 'chart-bar' : 'chart-bar empty'} style={{ height: maxPeriodBarSeconds ? `${bar.seconds / maxPeriodBarSeconds * 100}%` : '0%' }} title={`${bar.label}: ${formatDuration(Math.floor(bar.seconds / 60))}`} /><span>{bar.label}</span></div>)}</div> : <div className="chart-empty">Complete a focus session to see activity for this {insightPeriod}.</div>}</section>
+                  <section className="chart-card"><h2>Period highlights</h2>{periodSessions.length ? <div className="session-summary"><div><span>Longest session</span><strong>{formatDuration(Math.round(periodLongestSessionSeconds / 60))}</strong></div><div><span>Top focused task</span><strong>{periodTopTask?.[0] ?? '—'}</strong></div><div><span>Focus days</span><strong>{new Set(periodSessions.map((session) => session.date)).size}</strong></div><div><span>Tasks completed</span><strong>{periodTasksCompleted}</strong></div></div> : <div className="chart-empty">Your focus highlights will appear here after a session.</div>}</section>
                 </div>
               </div>
             </section>

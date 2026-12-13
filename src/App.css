@@ -1131,19 +1131,21 @@ textarea:focus {
 
 .insight-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 16px;
 }
 
 .insight-stats div {
-  height: 96px;
+  min-height: 104px;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   justify-content: center;
+  gap: 8px;
   border: 1px solid #e7e8eb;
   border-radius: 10px;
-  padding: 18px;
+  padding: 14px;
   background: #fff;
 }
 
@@ -1153,9 +1155,46 @@ textarea:focus {
 }
 
 .insight-stats strong {
-  margin-top: 8px;
+  margin: 0;
   color: #3d424b;
   font-size: 22px;
+}
+
+.insight-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.insight-period-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.insight-period-nav button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #e7e8eb;
+  border-radius: 6px;
+  color: #555c67;
+  background: #fff;
+}
+
+.insight-period-nav button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.insight-period-nav strong {
+  min-width: 180px;
+  color: #50555f;
+  font-size: 12px;
+  text-align: center;
 }
 
 .insight-grid {
@@ -1196,6 +1235,16 @@ textarea:focus {
   gap: 8px;
   color: #9a9da5;
   font-size: 9px;
+}
+
+.bar-chart.month-bars,
+.bar-chart.all-time-bars {
+  gap: 8px;
+}
+
+.bar-chart.month-bars .chart-bar,
+.bar-chart.all-time-bars .chart-bar {
+  max-width: 42px;
 }
 
 .chart-bar {
@@ -1554,6 +1603,10 @@ textarea:focus {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .insight-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .insight-grid {
     grid-template-columns: 1fr;
   }
@@ -1573,11 +1626,24 @@ textarea:focus {
   }
 
   .insight-stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .insight-stats div {
-    height: 78px;
+    min-height: 96px;
+  }
+
+  .insight-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .insight-controls .segmented {
+    justify-content: center;
+  }
+
+  .insight-period-nav {
+    justify-content: center;
   }
 
   .focus-layout {
@@ -4665,6 +4731,16 @@ html[data-theme="dark"] .session-summary span {
 }
 
 html[data-theme="dark"] .session-summary strong {
+  color: #e3e2e6;
+}
+
+html[data-theme="dark"] .insight-period-nav button {
+  border-color: #43474f;
+  color: #e3e2e6;
+  background: #1a1c1f;
+}
+
+html[data-theme="dark"] .insight-period-nav strong {
   color: #e3e2e6;
 }
 

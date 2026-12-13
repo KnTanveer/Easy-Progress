@@ -459,6 +459,10 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
       } else if (event.code === 'Space' && !event.repeat && activeView !== 'Goals' && activeView !== 'Tasks' && !(target instanceof HTMLElement && target.closest('button, a, [role="button"]'))) {
         event.preventDefault()
         if (!timerRunning) {
+          const availableTasks = tasks.filter((task) => !task.done && (activeView !== 'Today' || isTaskForDate(task, todayDateKey)))
+          const focusedTask = availableTasks.find((task) => task.id === selectedTaskId) ?? availableTasks[0]
+          if (!focusedTask) return
+          setSelectedTaskId(focusedTask.id)
           setTimerRunning(true)
           setTimerPaused(false)
         } else {
@@ -475,7 +479,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
     }
-  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, openCalendarDate, search, setEvents, setTasks, showEventForm, showGoalForm, showProfileMenu, showSearch, showSettings, showTaskForm, taskFilter, tasks, timerPaused, timerRunning, todayDateKey])
+  }, [activeView, currentTime, events, eventsView, keyboardEventId, keyboardTaskId, openCalendarDate, search, selectedTaskId, setEvents, setTasks, showEventForm, showGoalForm, showProfileMenu, showSearch, showSettings, showTaskForm, taskFilter, tasks, timerPaused, timerRunning, todayDateKey])
 
   useEffect(() => {
     if (!showProfileMenu) return
@@ -677,8 +681,10 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const completed = todayTasks.filter((task) => task.done).length
   const progress = todayTasks.length ? Math.round((completed / todayTasks.length) * 100) : 0
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? tasks[0]
-  const focusTasks = [...tasks].sort((a, b) => Number(isTaskForDate(b, todayDateKey)) - Number(isTaskForDate(a, todayDateKey)))
-  const homeFocusTask = todayTasks.find((task) => task.id === selectedTaskId) ?? todayTasks[0]
+  const focusTasks = [...tasks.filter((task) => !task.done)].sort((a, b) => Number(isTaskForDate(b, todayDateKey)) - Number(isTaskForDate(a, todayDateKey)))
+  const focusSelectedTask = focusTasks.find((task) => task.id === selectedTaskId) ?? focusTasks[0]
+  const homeFocusTasks = todayTasks.filter((task) => !task.done)
+  const homeFocusTask = homeFocusTasks.find((task) => task.id === selectedTaskId) ?? homeFocusTasks[0]
   const formatTime = (value: number) => `${String(Math.floor(value / 3600)).padStart(2, '0')}:${String(Math.floor((value % 3600) / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
   const formatDuration = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}` : `${minutes}m`
 
@@ -808,14 +814,16 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     setSeconds(0)
   }
 
-  const startTimer = () => {
+  const startTimer = (taskId = selectedTaskId) => {
+    const task = tasks.find((item) => item.id === taskId)
+    if (!task || task.done) return
+    setSelectedTaskId(taskId)
     setTimerRunning(true)
     setTimerPaused(false)
   }
   const startHomeTimer = () => {
     if (!homeFocusTask) return
-    if (selectedTaskId !== homeFocusTask.id) setSelectedTaskId(homeFocusTask.id)
-    startTimer()
+    startTimer(homeFocusTask.id)
   }
 
   const pauseTimer = () => setTimerPaused(true)
@@ -1033,8 +1041,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <span>{resolvedTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
           </button>
           <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
-          {syncStatus !== 'saved' && <div className={`cloud-sync-status ${syncStatus}`}>
-            <span role="status">{syncStatus === 'saving' ? 'Syncing…' : syncStatus === 'conflict' ? 'Sync conflict' : syncError}</span>
+          {(syncStatus === 'error' || syncStatus === 'conflict') && <div className={`cloud-sync-status ${syncStatus}`}>
+            <span role="status">{syncStatus === 'conflict' ? 'Sync conflict' : syncError}</span>
             {syncStatus === 'error' && <button onClick={() => setSyncRetry((count) => count + 1)}>Retry</button>}
             {syncStatus === 'conflict' && syncConflict && <>
               <button onClick={() => resolveSyncConflict('cloud')} title="Discard local pending edits and use the cloud copy">Use cloud</button>
@@ -1107,8 +1115,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                 </section>}
                 {homeWidgets.focus && <section className="focus-card">
                   <div className="focus-header"><span>Current focus session</span><span className={timerRunning ? 'live-dot running' : 'live-dot'} /></div>
-                  <select className="focus-select" value={homeFocusTask?.id ?? ''} disabled={!todayTasks.length} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
-                    {todayTasks.length ? todayTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>) : <option value="">No tasks scheduled for today</option>}
+                  <select className="focus-select" value={homeFocusTask?.id ?? ''} disabled={!homeFocusTasks.length} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
+                    {homeFocusTasks.length ? homeFocusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>) : <option value="">No unfinished tasks for today</option>}
                   </select>
                   <div className="timer">{formatTime(seconds)}</div>
                   <div className="focus-actions">
@@ -1291,12 +1299,14 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <div className="focus-layout">
               <section className="focus-main-card">
                 <span className={timerRunning && !timerPaused ? 'live-dot running' : 'live-dot'} />
-                <select value={selectedTaskId} onChange={(event) => changeFocusedTask(Number(event.target.value))}>{focusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select>
+                <select value={focusSelectedTask?.id ?? ''} disabled={!focusTasks.length} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
+                  {focusTasks.length ? focusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>) : <option value="">No unfinished tasks</option>}
+                </select>
                 <div className="focus-large-time">{formatTime(seconds)}</div>
                 {timerPaused && <span className="paused-label">Paused</span>}
                 <div className="focus-actions">
                   {!timerRunning ? (
-                    <button className="timer-button" onClick={startTimer}><Play size={18} />Start focus session</button>
+                    <button className="timer-button" onClick={() => focusSelectedTask && startTimer(focusSelectedTask.id)} disabled={!focusSelectedTask}><Play size={18} />Start focus session</button>
                   ) : (
                     <>
                       <button className="timer-button pause" onClick={timerPaused ? resumeTimer : pauseTimer}>{timerPaused ? <Play size={18} /> : <Pause size={18} />}{timerPaused ? 'Resume session' : 'Pause session'}</button>

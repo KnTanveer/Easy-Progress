@@ -678,6 +678,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const progress = todayTasks.length ? Math.round((completed / todayTasks.length) * 100) : 0
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? tasks[0]
   const focusTasks = [...tasks].sort((a, b) => Number(isTaskForDate(b, todayDateKey)) - Number(isTaskForDate(a, todayDateKey)))
+  const homeFocusTask = todayTasks.find((task) => task.id === selectedTaskId) ?? todayTasks[0]
   const formatTime = (value: number) => `${String(Math.floor(value / 3600)).padStart(2, '0')}:${String(Math.floor((value % 3600) / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
   const formatDuration = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}` : `${minutes}m`
 
@@ -810,6 +811,11 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const startTimer = () => {
     setTimerRunning(true)
     setTimerPaused(false)
+  }
+  const startHomeTimer = () => {
+    if (!homeFocusTask) return
+    if (selectedTaskId !== homeFocusTask.id) setSelectedTaskId(homeFocusTask.id)
+    startTimer()
   }
 
   const pauseTimer = () => setTimerPaused(true)
@@ -1101,13 +1107,13 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                 </section>}
                 {homeWidgets.focus && <section className="focus-card">
                   <div className="focus-header"><span>Current focus session</span><span className={timerRunning ? 'live-dot running' : 'live-dot'} /></div>
-                  <select className="focus-select" value={selectedTaskId} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
-                    {focusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
+                  <select className="focus-select" value={homeFocusTask?.id ?? ''} disabled={!todayTasks.length} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
+                    {todayTasks.length ? todayTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>) : <option value="">No tasks scheduled for today</option>}
                   </select>
                   <div className="timer">{formatTime(seconds)}</div>
                   <div className="focus-actions">
                     {!timerRunning ? (
-                      <button className="timer-button" onClick={startTimer}><Play size={17} fill="currentColor" />Start session</button>
+                      <button className="timer-button" onClick={startHomeTimer} disabled={!homeFocusTask}><Play size={17} fill="currentColor" />Start session</button>
                     ) : (
                       <>
                         <button className="timer-button pause" onClick={timerPaused ? resumeTimer : pauseTimer}>{timerPaused ? <Play size={17} fill="currentColor" /> : <Pause size={17} fill="currentColor" />}{timerPaused ? 'Resume' : 'Pause'}</button>

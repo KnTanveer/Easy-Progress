@@ -448,7 +448,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           : task))
       } else if (key === 'e' && !event.shiftKey && keyboardTaskId !== null && (activeView === 'Today' || activeView === 'Tasks')) {
         const task = tasks.find((item) => item.id === keyboardTaskId)
-        if (task) {
+        if (task && !task.done) {
           event.preventDefault()
           setShortcutRepeatKey('e')
           setEditingTaskId(task.id)
@@ -695,7 +695,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const addTask = () => {
     if (!taskDraft.title.trim()) return
     if (editingTaskId !== null) {
-      setTasks((items) => items.map((task) => task.id === editingTaskId
+      setTasks((items) => items.map((task) => task.id === editingTaskId && !task.done
         ? { ...task, title: taskDraft.title.trim(), duration: Number(taskDraft.duration), priority: taskDraft.priority, today: taskDraft.today }
         : task))
       setEditingTaskId(null)
@@ -707,10 +707,17 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   }
 
   const startEditTask = (task: Task) => {
-    setEditingTaskId(task.id)
-    setTaskDraft({ title: task.title, duration: task.duration, priority: task.priority, today: task.today })
-    setShowTaskForm(true)
-  }
+  if (task.done) return
+
+  setEditingTaskId(task.id)
+  setTaskDraft({
+    title: task.title,
+    duration: task.duration,
+    priority: task.priority,
+    today: task.today
+  })
+  setShowTaskForm(true)
+}
 
   const startNewTask = () => {
     setEditingTaskId(null)
@@ -870,24 +877,33 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
 
 
   const regenerateToday = () => {
-    const availableCapacity = Math.max(0, Math.floor(capacity))
+  // Count the estimated duration of tasks completed today.
+  const completedTodayMinutes = tasks
+    .filter((task) => task.done && isTaskForDate(task, todayDateKey))
+    .reduce((total, task) => total + task.duration, 0)
 
-    const eligibleTasks = tasks
-      .filter((task) => !task.done)
-      .map((task) => ({
-        ...task,
-        duration: Math.ceil(task.duration),
-        energy: estimateEnergy(task.title, task.duration),
-        priorityScore:
-          task.priority === 'High' ? 100 :
-            task.priority === 'Medium' ? 60 : 30,
-      }))
-      .filter(
-        (task) =>
-          Number.isFinite(task.duration) &&
-          task.duration > 0 &&
-          task.duration <= availableCapacity
-      )
+  // Capacity is the TOTAL daily limit, including completed work.
+  const remainingCapacity = Math.max(
+    0,
+    Math.floor(capacity - completedTodayMinutes)
+  )
+
+  const eligibleTasks = tasks
+    .filter((task) => !task.done)
+    .map((task) => ({
+      ...task,
+      duration: Math.ceil(task.duration),
+      energy: estimateEnergy(task.title, task.duration),
+      priorityScore:
+        task.priority === 'High' ? 100 :
+        task.priority === 'Medium' ? 60 : 30,
+    }))
+    .filter(
+      (task) =>
+        Number.isFinite(task.duration) &&
+        task.duration > 0 &&
+        task.duration <= remainingCapacity
+    )
 
     type Plan = {
       score: number
@@ -933,7 +949,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
       for (const previous of previousStates) {
         const minutes = previous.minutes + task.duration
 
-        if (minutes > availableCapacity) continue
+        if (minutes > remainingCapacity) continue
 
         const taskCount = previous.taskCount + 1
         const highEnergyCount =
@@ -1322,7 +1338,15 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                         <div className="task-main"><strong>{task.title}</strong>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
                         <span className="duration">{formatDuration(task.duration)}</span>
                         <span className={`priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
-                        <button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button>
+                        {!task.done && (
+                          <button
+                            className="edit-button"
+                            onClick={() => startEditTask(task)}
+                            aria-label={`Edit ${task.title}`}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1420,26 +1444,44 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                 </button>
                 <button className="check-button" onClick={() => toggleTask(task.id)}>{task.done && <Check size={13} strokeWidth={3} />}</button>
                 <div className="task-main"><strong>{task.title}</strong>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
-                
-{!task.done && (
-  <button
-    className={task.today ? 'today-toggle in-today' : 'today-toggle in-backlog'}
-    onClick={() =>
-      setTasks((items) =>
-        items.map((item) =>
-          item.id === task.id
-            ? { ...item, today: !item.today }
-            : item
-        )
-      )
-    }
-  >
-    {task.today ? 'Today' : 'Backlog'}
-  </button>
-)}
+
+                {!task.done && (
+                  <button
+                    className={task.today ? 'today-toggle in-today' : 'today-toggle in-backlog'}
+                    onClick={() =>
+                      setTasks((items) =>
+                        items.map((item) =>
+                          item.id === task.id
+                            ? { ...item, today: !item.today }
+                            : item
+                        )
+                      )
+                    }
+                  >
+                    {task.today ? 'Today' : 'Backlog'}
+                  </button>
+                )}
 
                 <span className="duration">{formatDuration(task.duration)}</span>
-                <div className="row-actions"><button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button><button className="delete-button" onClick={() => deleteTask(task.id)} aria-label="Delete task"><Trash2 size={15} /></button></div>
+                <div className="row-actions">
+  {!task.done && (
+    <button
+      className="edit-button"
+      onClick={() => startEditTask(task)}
+      aria-label={`Edit ${task.title}`}
+    >
+      <Pencil size={14} />
+    </button>
+  )}
+
+  <button
+    className="delete-button"
+    onClick={() => deleteTask(task.id)}
+    aria-label={`Delete ${task.title}`}
+  >
+    <Trash2 size={15} />
+  </button>
+</div>
               </div>)}</div>
           </section>
         )}

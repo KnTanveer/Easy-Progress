@@ -834,18 +834,191 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     setSeconds(0)
   }
 
-  const regenerateToday = () => {
-    const ordered = [...tasks].sort((a, b) => {
-      const rank = { High: 0, Medium: 1, Low: 2 }
-      return rank[a.priority] - rank[b.priority] || b.duration - a.duration
-    })
-    let remaining = capacity
-    const chosen = new Set<number>()
-    for (const task of ordered) {
-      if (remaining >= task.duration) { chosen.add(task.id); remaining -= task.duration }
-    }
-    setTasks((items) => items.map((task) => ({ ...task, today: chosen.has(task.id) })))
+
+type Energy = 'High' | 'Medium' | 'Low'
+
+function estimateEnergy(title: string, duration: number): Energy {
+  const text = title.toLowerCase()
+
+  const highEnergyTerms = [
+    'complex', 'deep work', 'build', 'implement', 'debug',
+    'architecture', 'difficult', 'advanced', 'challenging',
+    'hard problems', 'new feature', 'algorithm',
+  ]
+
+  const lowEnergyTerms = [
+    'organize', '整理', 'review notes', 'read', 'reading',
+    'revise', 'revision', 'plan', 'planning', '整理',
+    'email', 'cleanup', 'clean up', '整理 files',
+  ]
+
+  if (highEnergyTerms.some((term) => text.includes(term))) {
+    return 'High'
   }
+
+  if (lowEnergyTerms.some((term) => text.includes(term))) {
+    return 'Low'
+  }
+
+  // Longer tasks generally require more sustained concentration.
+  if (duration >= 90) return 'High'
+  if (duration <= 20) return 'Low'
+
+  return 'Medium'
+}
+
+
+  
+const regenerateToday = () => {
+  const availableCapacity = Math.max(0, Math.floor(capacity))
+
+  const eligibleTasks = tasks
+    .filter((task) => !task.done)
+    .map((task) => ({
+      ...task,
+      duration: Math.ceil(task.duration),
+      energy: estimateEnergy(task.title, task.duration),
+      priorityScore:
+        task.priority === 'High' ? 100 :
+        task.priority === 'Medium' ? 60 : 30,
+    }))
+    .filter(
+      (task) =>
+        Number.isFinite(task.duration) &&
+        task.duration > 0 &&
+        task.duration <= availableCapacity
+    )
+
+  type Plan = {
+    score: number
+    minutes: number
+    taskCount: number
+    highEnergyCount: number
+    energyMask: number
+    selectedIds: number[]
+  }
+
+  // Each energy level has a bit:
+  // High = 1, Medium = 2, Low = 4.
+  const energyBit = {
+    High: 1,
+    Medium: 2,
+    Low: 4,
+  } as const
+
+  const states = new Map<string, Plan>()
+
+  const stateKey = (
+    minutes: number,
+    count: number,
+    highCount: number,
+    mask: number
+  ) => `${minutes}|${count}|${highCount}|${mask}`
+
+  const initialPlan: Plan = {
+    score: 0,
+    minutes: 0,
+    taskCount: 0,
+    highEnergyCount: 0,
+    energyMask: 0,
+    selectedIds: [],
+  }
+
+  states.set(stateKey(0, 0, 0, 0), initialPlan)
+
+  for (const task of eligibleTasks) {
+    // Snapshot prevents selecting the same task more than once.
+    const previousStates = [...states.values()]
+
+    for (const previous of previousStates) {
+      const minutes = previous.minutes + task.duration
+
+      if (minutes > availableCapacity) continue
+
+      const taskCount = previous.taskCount + 1
+      const highEnergyCount =
+        previous.highEnergyCount + Number(task.energy === 'High')
+
+      const energyMask =
+        previous.energyMask | energyBit[task.energy]
+
+      const candidate: Plan = {
+        score: previous.score + task.priorityScore,
+        minutes,
+        taskCount,
+        highEnergyCount,
+        energyMask,
+        selectedIds: [...previous.selectedIds, task.id],
+      }
+
+      const key = stateKey(
+        minutes,
+        taskCount,
+        highEnergyCount,
+        energyMask
+      )
+
+      const current = states.get(key)
+
+      if (!current || candidate.score > current.score) {
+        states.set(key, candidate)
+      }
+    }
+  }
+
+  const getBalancedScore = (plan: Plan) => {
+    if (plan.taskCount === 0) return 0
+
+    // Prefer a varied energy mix, without requiring one.
+    const energyTypes = [
+      Number((plan.energyMask & 1) !== 0),
+      Number((plan.energyMask & 2) !== 0),
+      Number((plan.energyMask & 4) !== 0),
+    ].reduce((sum, value) => sum + value, 0)
+
+    // Soft target: roughly 40% of tasks can be High energy.
+    const highEnergyTarget = Math.ceil(plan.taskCount * 0.4)
+    const excessHighEnergy = Math.max(
+      0,
+      plan.highEnergyCount - highEnergyTarget
+    )
+
+    const varietyBonus = Math.max(0, energyTypes - 1) * 10
+    const highEnergyPenalty = excessHighEnergy * 25
+
+    return plan.score + varietyBonus - highEnergyPenalty
+  }
+
+  let bestPlan = initialPlan
+  let bestScore = getBalancedScore(initialPlan)
+
+  for (const plan of states.values()) {
+    const score = getBalancedScore(plan)
+
+    if (
+      score > bestScore ||
+      (score === bestScore && plan.minutes > bestPlan.minutes)
+    ) {
+      bestPlan = plan
+      bestScore = score
+    }
+  }
+
+  const selectedIds = new Set(bestPlan.selectedIds)
+
+  setTasks((items) =>
+    items.map((task) => {
+      // Preserve completed tasks exactly as they are.
+      if (task.done) return task
+
+      // Replace the unfinished task selection completely.
+      return {
+        ...task,
+        today: selectedIds.has(task.id),
+      }
+    })
+  )
+}
 
   const filteredTasks = sortTasks(tasks.filter((task) =>
     (taskFilter === 'All'

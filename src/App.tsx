@@ -428,7 +428,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             ? isTaskForDate(task, todayDateKey)
             : (taskFilter === 'All'
               || (taskFilter === 'Today' && isTaskForDate(task, todayDateKey))
-              || (taskFilter === 'Backlog' && !task.today)
+              || (taskFilter === 'Backlog' && !task.done && !task.today)
               || (taskFilter === 'Completed' && task.done)))
           && task.title.toLowerCase().includes(search.toLowerCase())
         ).sort((a, b) => Number(a.done) - Number(b.done))
@@ -835,195 +835,195 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   }
 
 
-type Energy = 'High' | 'Medium' | 'Low'
+  type Energy = 'High' | 'Medium' | 'Low'
 
-function estimateEnergy(title: string, duration: number): Energy {
-  const text = title.toLowerCase()
+  function estimateEnergy(title: string, duration: number): Energy {
+    const text = title.toLowerCase()
 
-  const highEnergyTerms = [
-    'complex', 'deep work', 'build', 'implement', 'debug',
-    'architecture', 'difficult', 'advanced', 'challenging',
-    'hard problems', 'new feature', 'algorithm',
-  ]
+    const highEnergyTerms = [
+      'complex', 'deep work', 'build', 'implement', 'debug',
+      'architecture', 'difficult', 'advanced', 'challenging',
+      'hard problems', 'new feature', 'algorithm',
+    ]
 
-  const lowEnergyTerms = [
-    'organize', '整理', 'review notes', 'read', 'reading',
-    'revise', 'revision', 'plan', 'planning', '整理',
-    'email', 'cleanup', 'clean up', '整理 files',
-  ]
+    const lowEnergyTerms = [
+      'organize', '整理', 'review notes', 'read', 'reading',
+      'revise', 'revision', 'plan', 'planning', '整理',
+      'email', 'cleanup', 'clean up', '整理 files',
+    ]
 
-  if (highEnergyTerms.some((term) => text.includes(term))) {
-    return 'High'
+    if (highEnergyTerms.some((term) => text.includes(term))) {
+      return 'High'
+    }
+
+    if (lowEnergyTerms.some((term) => text.includes(term))) {
+      return 'Low'
+    }
+
+    // Longer tasks generally require more sustained concentration.
+    if (duration >= 90) return 'High'
+    if (duration <= 20) return 'Low'
+
+    return 'Medium'
   }
 
-  if (lowEnergyTerms.some((term) => text.includes(term))) {
-    return 'Low'
-  }
-
-  // Longer tasks generally require more sustained concentration.
-  if (duration >= 90) return 'High'
-  if (duration <= 20) return 'Low'
-
-  return 'Medium'
-}
 
 
-  
-const regenerateToday = () => {
-  const availableCapacity = Math.max(0, Math.floor(capacity))
+  const regenerateToday = () => {
+    const availableCapacity = Math.max(0, Math.floor(capacity))
 
-  const eligibleTasks = tasks
-    .filter((task) => !task.done)
-    .map((task) => ({
-      ...task,
-      duration: Math.ceil(task.duration),
-      energy: estimateEnergy(task.title, task.duration),
-      priorityScore:
-        task.priority === 'High' ? 100 :
-        task.priority === 'Medium' ? 60 : 30,
-    }))
-    .filter(
-      (task) =>
-        Number.isFinite(task.duration) &&
-        task.duration > 0 &&
-        task.duration <= availableCapacity
-    )
-
-  type Plan = {
-    score: number
-    minutes: number
-    taskCount: number
-    highEnergyCount: number
-    energyMask: number
-    selectedIds: number[]
-  }
-
-  // Each energy level has a bit:
-  // High = 1, Medium = 2, Low = 4.
-  const energyBit = {
-    High: 1,
-    Medium: 2,
-    Low: 4,
-  } as const
-
-  const states = new Map<string, Plan>()
-
-  const stateKey = (
-    minutes: number,
-    count: number,
-    highCount: number,
-    mask: number
-  ) => `${minutes}|${count}|${highCount}|${mask}`
-
-  const initialPlan: Plan = {
-    score: 0,
-    minutes: 0,
-    taskCount: 0,
-    highEnergyCount: 0,
-    energyMask: 0,
-    selectedIds: [],
-  }
-
-  states.set(stateKey(0, 0, 0, 0), initialPlan)
-
-  for (const task of eligibleTasks) {
-    // Snapshot prevents selecting the same task more than once.
-    const previousStates = [...states.values()]
-
-    for (const previous of previousStates) {
-      const minutes = previous.minutes + task.duration
-
-      if (minutes > availableCapacity) continue
-
-      const taskCount = previous.taskCount + 1
-      const highEnergyCount =
-        previous.highEnergyCount + Number(task.energy === 'High')
-
-      const energyMask =
-        previous.energyMask | energyBit[task.energy]
-
-      const candidate: Plan = {
-        score: previous.score + task.priorityScore,
-        minutes,
-        taskCount,
-        highEnergyCount,
-        energyMask,
-        selectedIds: [...previous.selectedIds, task.id],
-      }
-
-      const key = stateKey(
-        minutes,
-        taskCount,
-        highEnergyCount,
-        energyMask
+    const eligibleTasks = tasks
+      .filter((task) => !task.done)
+      .map((task) => ({
+        ...task,
+        duration: Math.ceil(task.duration),
+        energy: estimateEnergy(task.title, task.duration),
+        priorityScore:
+          task.priority === 'High' ? 100 :
+            task.priority === 'Medium' ? 60 : 30,
+      }))
+      .filter(
+        (task) =>
+          Number.isFinite(task.duration) &&
+          task.duration > 0 &&
+          task.duration <= availableCapacity
       )
 
-      const current = states.get(key)
+    type Plan = {
+      score: number
+      minutes: number
+      taskCount: number
+      highEnergyCount: number
+      energyMask: number
+      selectedIds: number[]
+    }
 
-      if (!current || candidate.score > current.score) {
-        states.set(key, candidate)
+    // Each energy level has a bit:
+    // High = 1, Medium = 2, Low = 4.
+    const energyBit = {
+      High: 1,
+      Medium: 2,
+      Low: 4,
+    } as const
+
+    const states = new Map<string, Plan>()
+
+    const stateKey = (
+      minutes: number,
+      count: number,
+      highCount: number,
+      mask: number
+    ) => `${minutes}|${count}|${highCount}|${mask}`
+
+    const initialPlan: Plan = {
+      score: 0,
+      minutes: 0,
+      taskCount: 0,
+      highEnergyCount: 0,
+      energyMask: 0,
+      selectedIds: [],
+    }
+
+    states.set(stateKey(0, 0, 0, 0), initialPlan)
+
+    for (const task of eligibleTasks) {
+      // Snapshot prevents selecting the same task more than once.
+      const previousStates = [...states.values()]
+
+      for (const previous of previousStates) {
+        const minutes = previous.minutes + task.duration
+
+        if (minutes > availableCapacity) continue
+
+        const taskCount = previous.taskCount + 1
+        const highEnergyCount =
+          previous.highEnergyCount + Number(task.energy === 'High')
+
+        const energyMask =
+          previous.energyMask | energyBit[task.energy]
+
+        const candidate: Plan = {
+          score: previous.score + task.priorityScore,
+          minutes,
+          taskCount,
+          highEnergyCount,
+          energyMask,
+          selectedIds: [...previous.selectedIds, task.id],
+        }
+
+        const key = stateKey(
+          minutes,
+          taskCount,
+          highEnergyCount,
+          energyMask
+        )
+
+        const current = states.get(key)
+
+        if (!current || candidate.score > current.score) {
+          states.set(key, candidate)
+        }
       }
     }
-  }
 
-  const getBalancedScore = (plan: Plan) => {
-    if (plan.taskCount === 0) return 0
+    const getBalancedScore = (plan: Plan) => {
+      if (plan.taskCount === 0) return 0
 
-    // Prefer a varied energy mix, without requiring one.
-    const energyTypes = [
-      Number((plan.energyMask & 1) !== 0),
-      Number((plan.energyMask & 2) !== 0),
-      Number((plan.energyMask & 4) !== 0),
-    ].reduce((sum, value) => sum + value, 0)
+      // Prefer a varied energy mix, without requiring one.
+      const energyTypes = [
+        Number((plan.energyMask & 1) !== 0),
+        Number((plan.energyMask & 2) !== 0),
+        Number((plan.energyMask & 4) !== 0),
+      ].reduce((sum, value) => sum + value, 0)
 
-    // Soft target: roughly 40% of tasks can be High energy.
-    const highEnergyTarget = Math.ceil(plan.taskCount * 0.4)
-    const excessHighEnergy = Math.max(
-      0,
-      plan.highEnergyCount - highEnergyTarget
+      // Soft target: roughly 40% of tasks can be High energy.
+      const highEnergyTarget = Math.ceil(plan.taskCount * 0.4)
+      const excessHighEnergy = Math.max(
+        0,
+        plan.highEnergyCount - highEnergyTarget
+      )
+
+      const varietyBonus = Math.max(0, energyTypes - 1) * 10
+      const highEnergyPenalty = excessHighEnergy * 25
+
+      return plan.score + varietyBonus - highEnergyPenalty
+    }
+
+    let bestPlan = initialPlan
+    let bestScore = getBalancedScore(initialPlan)
+
+    for (const plan of states.values()) {
+      const score = getBalancedScore(plan)
+
+      if (
+        score > bestScore ||
+        (score === bestScore && plan.minutes > bestPlan.minutes)
+      ) {
+        bestPlan = plan
+        bestScore = score
+      }
+    }
+
+    const selectedIds = new Set(bestPlan.selectedIds)
+
+    setTasks((items) =>
+      items.map((task) => {
+        // Preserve completed tasks exactly as they are.
+        if (task.done) return task
+
+        // Replace the unfinished task selection completely.
+        return {
+          ...task,
+          today: selectedIds.has(task.id),
+        }
+      })
     )
-
-    const varietyBonus = Math.max(0, energyTypes - 1) * 10
-    const highEnergyPenalty = excessHighEnergy * 25
-
-    return plan.score + varietyBonus - highEnergyPenalty
   }
-
-  let bestPlan = initialPlan
-  let bestScore = getBalancedScore(initialPlan)
-
-  for (const plan of states.values()) {
-    const score = getBalancedScore(plan)
-
-    if (
-      score > bestScore ||
-      (score === bestScore && plan.minutes > bestPlan.minutes)
-    ) {
-      bestPlan = plan
-      bestScore = score
-    }
-  }
-
-  const selectedIds = new Set(bestPlan.selectedIds)
-
-  setTasks((items) =>
-    items.map((task) => {
-      // Preserve completed tasks exactly as they are.
-      if (task.done) return task
-
-      // Replace the unfinished task selection completely.
-      return {
-        ...task,
-        today: selectedIds.has(task.id),
-      }
-    })
-  )
-}
 
   const filteredTasks = sortTasks(tasks.filter((task) =>
     (taskFilter === 'All'
       || (taskFilter === 'Today' && isTaskForDate(task, todayDateKey))
-      || (taskFilter === 'Backlog' && !task.today)
+      || (taskFilter === 'Backlog' && !task.done && !task.today)
       || (taskFilter === 'Completed' && task.done))
     && task.title.toLowerCase().includes(search.toLowerCase())
   ))
@@ -1420,7 +1420,24 @@ const regenerateToday = () => {
                 </button>
                 <button className="check-button" onClick={() => toggleTask(task.id)}>{task.done && <Check size={13} strokeWidth={3} />}</button>
                 <div className="task-main"><strong>{task.title}</strong>{task.done && task.completedAt && <small className="task-completion-date">{formatCompletionDate(task.completedAt)}</small>}</div>
-                <button className={task.today ? 'today-toggle in-today' : 'today-toggle in-backlog'} onClick={() => setTasks((items) => items.map((item) => item.id === task.id ? { ...item, today: !item.today } : item))}>{task.today ? 'Today' : 'Backlog'}</button>
+                
+{!task.done && (
+  <button
+    className={task.today ? 'today-toggle in-today' : 'today-toggle in-backlog'}
+    onClick={() =>
+      setTasks((items) =>
+        items.map((item) =>
+          item.id === task.id
+            ? { ...item, today: !item.today }
+            : item
+        )
+      )
+    }
+  >
+    {task.today ? 'Today' : 'Backlog'}
+  </button>
+)}
+
                 <span className="duration">{formatDuration(task.duration)}</span>
                 <div className="row-actions"><button className="edit-button" onClick={() => startEditTask(task)} aria-label={`Edit ${task.title}`}><Pencil size={14} /></button><button className="delete-button" onClick={() => deleteTask(task.id)} aria-label="Delete task"><Trash2 size={15} /></button></div>
               </div>)}</div>

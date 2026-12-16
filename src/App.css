@@ -5017,3 +5017,13 @@ html[data-theme="dark"][data-accent="amber"] .milestone-expand {
 html[data-theme="dark"] .ring::before {
   background: #1a1c1f;
 }
+
+/* Completed rows omit the schedule control, so keep duration and delete snug. */
+.management-list .task-row.completed {
+  grid-template-columns: 18px 22px minmax(180px, 1fr) 70px 32px;
+}
+
+/* One primary visualization gives the selected period room to breathe. */
+.insight-grid { grid-template-columns: minmax(0, 1fr); }
+.insight-grid .chart-card { height: 320px; }
+.insight-grid .bar-chart { height: 248px; }

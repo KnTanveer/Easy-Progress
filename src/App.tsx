@@ -1167,12 +1167,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const periodAverageSessionMinutes = periodSessions.length
     ? Math.round(periodFocusSeconds / periodSessions.length / 60)
     : 0
-  const periodLongestSessionSeconds = Math.max(0, ...periodSessions.map((session) => session.seconds))
   const periodDays = Math.max(1, Math.ceil((Math.min(currentTime + 1, insightEnd.getTime()) - insightStart.getTime()) / 86_400_000))
   const periodAverageDailyMinutes = Math.floor(periodFocusSeconds / periodDays / 60)
-  const periodTaskTotals = new Map<string, number>()
-  periodSessions.forEach((session) => periodTaskTotals.set(session.task, (periodTaskTotals.get(session.task) ?? 0) + session.seconds))
-  const periodTopTask = [...periodTaskTotals.entries()].sort((a, b) => b[1] - a[1])[0]
   const periodSecondsByBucket = new Map<string, number>()
   periodSessions.forEach((session) => {
     const bucket = insightPeriod === 'week'
@@ -1686,7 +1682,6 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                 </div>
                 <div className="insight-grid">
                   <section className="chart-card"><h2>Focus time by {insightPeriod === 'week' ? 'day' : insightPeriod === 'month' ? 'week' : 'month'}</h2>{periodFocusSeconds ? <div className={`bar-chart ${insightPeriod === 'month' ? 'month-bars' : insightPeriod === 'year' ? 'all-time-bars' : ''}`} style={{ gridTemplateColumns: `repeat(${periodBars.length}, minmax(0, 1fr))` }}>{periodBars.map((bar) => <div key={bar.label} aria-label={`${bar.label}: ${formatDuration(Math.floor(bar.seconds / 60))}`}><small>{bar.seconds ? formatDuration(Math.floor(bar.seconds / 60)) : '—'}</small><div className={bar.seconds ? 'chart-bar' : 'chart-bar empty'} style={{ height: maxPeriodBarSeconds ? `${bar.seconds / maxPeriodBarSeconds * 100}%` : '0%' }} title={`${bar.label}: ${formatDuration(Math.floor(bar.seconds / 60))}`} /><span>{bar.label}</span></div>)}</div> : <div className="chart-empty">Complete a focus session to see activity for this {insightPeriod}.</div>}</section>
-                  <section className="chart-card"><h2>Period highlights</h2>{periodSessions.length ? <div className="session-summary"><div><span>Longest session</span><strong>{formatDuration(Math.round(periodLongestSessionSeconds / 60))}</strong></div><div><span>Top focused task</span><strong>{periodTopTask?.[0] ?? '—'}</strong></div><div><span>Focus days</span><strong>{new Set(periodSessions.map((session) => session.date)).size}</strong></div><div><span>Tasks completed</span><strong>{periodTasksCompleted}</strong></div></div> : <div className="chart-empty">Your focus highlights will appear here after a session.</div>}</section>
                 </div>
               </div>
             </section>

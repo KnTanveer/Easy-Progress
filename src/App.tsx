@@ -21,7 +21,7 @@ type TaskDraft = { title: string; duration: number; priority: Priority; today: b
 type Milestone = { id: number; title: string; done: boolean }
 type Goal = { id: number; title: string; category: string; milestones: Milestone[] }
 type GoalDraft = Omit<Goal, 'id'>
-type Session = { id: number; task: string; seconds: number; date: string }
+type Session = { id: number; task: string; seconds: number; date: string; source?: 'timer' | 'manual' }
 type EventItem = { id: number; title: string; startsAt: string; location: string; notes: string }
 type EventDraft = Omit<EventItem, 'id'>
 type SearchResult =
@@ -199,7 +199,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [profileName, setProfileName] = useStoredState(getUserStorageKey(user.id, 'ep-profile-name'), 'Alex')
   const [workspaceName, setWorkspaceName] = useStoredState(getUserStorageKey(user.id, 'ep-workspace-name'), 'Easy Progress')
   const [homeWidgets, setHomeWidgets] = useStoredState<HomeWidgets>(getUserStorageKey(user.id, 'ep-home-widgets'), defaultHomeWidgets)
-  const [theme, setTheme] = useStoredState<ThemePreference>(getUserStorageKey(user.id, 'ep-theme'), 'light')
+  const [theme, setTheme] = useStoredState<ThemePreference>(getUserStorageKey(user.id, 'ep-theme'), 'dark')
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() => (
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   ))
@@ -240,7 +240,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     setProfileName(typeof data['ep-profile-name'] === 'string' ? data['ep-profile-name'] : 'Alex')
     setWorkspaceName(typeof data['ep-workspace-name'] === 'string' ? data['ep-workspace-name'] : 'Easy Progress')
     setHomeWidgets(migrateHomeWidgets(data['ep-home-widgets']))
-    setTheme(data['ep-theme'] === 'dark' || data['ep-theme'] === 'auto' ? data['ep-theme'] : 'light')
+    setTheme(data['ep-theme'] === 'dark' || data['ep-theme'] === 'auto' || data['ep-theme'] === 'light' ? data['ep-theme'] : 'dark')
     setAccent(data['ep-accent'] === 'Green' || data['ep-accent'] === 'Purple' || data['ep-accent'] === 'Amber' ? data['ep-accent'] : 'Blue')
   }, [
     setAccent, setCapacity, setEvents, setGoals, setHomeWidgets, setProfileName, setSessions, setTasks, setTheme, setWorkspaceName,
@@ -248,6 +248,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const [timerRunning, setTimerRunning] = useState(false)
   const [timerPaused, setTimerPaused] = useState(false)
   const [seconds, setSeconds] = useState(0)
+  const [missedSessionMinutes, setMissedSessionMinutes] = useState(25)
+  const [deletedSession, setDeletedSession] = useState<Session | null>(null)
   const [selectedTaskId, setSelectedTaskId] = useState(initialTasks[2].id)
   const [showTaskForm, setShowTaskForm] = useState(false)
   const [showGoalForm, setShowGoalForm] = useState(false)
@@ -839,7 +841,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
 
   const stopSession = () => {
     if (timerRunning && selectedTask && seconds > 0) {
-      setSessions((items) => [{ id: Date.now(), task: selectedTask.title, seconds, date: new Date().toISOString().slice(0, 10) }, ...items])
+      setSessions((items) => [{ id: Date.now(), task: selectedTask.title, seconds, date: new Date().toISOString().slice(0, 10), source: 'timer' }, ...items])
     }
     setTimerRunning(false)
     setTimerPaused(false)
@@ -865,6 +867,20 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     setTimerRunning(false)
     setTimerPaused(false)
     setSeconds(0)
+  }
+
+  const logMissedSession = () => {
+    if (!focusSelectedTask || !Number.isFinite(missedSessionMinutes) || missedSessionMinutes < 1 || missedSessionMinutes > 240) return
+    setSessions((items) => [{
+      id: Date.now(), task: focusSelectedTask.title, seconds: missedSessionMinutes * 60,
+      date: toLocalDateKey(new Date()), source: 'manual',
+    }, ...items])
+  }
+
+  const undoSessionDelete = () => {
+    if (!deletedSession) return
+    setSessions((items) => items.some((session) => session.id === deletedSession.id) ? items : [deletedSession, ...items])
+    setDeletedSession(null)
   }
 
 
@@ -1126,7 +1142,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     </article>
   }
   const todaySessionDate = new Date(currentTime).toISOString().slice(0, 10)
-  const todaySessions = sessions.filter((session) => session.date === todaySessionDate)
+  const todaySessions = sessions.filter((session) => session.date === todaySessionDate && session.source !== 'manual')
   const todaySeconds = todaySessions.reduce((sum, session) => sum + session.seconds, 0)
   const currentSessionSeconds = timerRunning ? seconds : 0
   const totalProductiveSeconds = todaySeconds + currentSessionSeconds
@@ -1157,7 +1173,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   }
   const insightStartKey = insightStart.toISOString().slice(0, 10)
   const insightEndKey = insightEnd.toISOString().slice(0, 10)
-  const periodSessions = sessions.filter((session) => session.date >= insightStartKey && session.date < insightEndKey)
+  const periodSessions = sessions.filter((session) => session.source !== 'manual' && session.date >= insightStartKey && session.date < insightEndKey)
   const periodTasksCompleted = tasks.filter((task) => (
     task.done && task.completedAt
     && task.completedAt.slice(0, 10) >= insightStartKey
@@ -1167,6 +1183,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const periodAverageSessionMinutes = periodSessions.length
     ? Math.round(periodFocusSeconds / periodSessions.length / 60)
     : 0
+  const periodLongestSessionSeconds = Math.max(0, ...periodSessions.map((session) => session.seconds))
   const periodDays = Math.max(1, Math.ceil((Math.min(currentTime + 1, insightEnd.getTime()) - insightStart.getTime()) / 86_400_000))
   const periodAverageDailyMinutes = Math.floor(periodFocusSeconds / periodDays / 60)
   const periodSecondsByBucket = new Map<string, number>()
@@ -1297,7 +1314,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         <nav className="main-nav" aria-label="Main navigation">
           {navItems.map((item) => {
             const Icon = item.icon; return (
-              <button key={item.label} className={activeView === item.label ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView(item.label)}>
+              <button key={item.label} title={item.label} aria-label={item.label} className={activeView === item.label ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView(item.label)}>
                 <Icon size={17} /><span>{item.label}</span>
               </button>
             )
@@ -1321,12 +1338,12 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           </div>
         </nav>
         <div className="sidebar-bottom">
-          <button className="nav-item" onClick={() => { setShowSearch(true); setSearch('') }}><Search size={17} /><span>Search</span></button>
-          <button className="nav-item theme-toggle" onClick={() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light')}>
+          <button className="nav-item" title="Search" aria-label="Search" onClick={() => { setShowSearch(true); setSearch('') }}><Search size={17} /><span>Search</span></button>
+          <button className="nav-item theme-toggle" title={resolvedTheme === 'light' ? 'Dark mode' : 'Light mode'} onClick={() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light')}>
             {resolvedTheme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
             <span>{resolvedTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
           </button>
-          <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
+          <button className="nav-item" title="Settings" aria-label="Settings" onClick={() => setShowSettings(true)}><Settings size={17} /><span>Settings</span></button>
           {(syncStatus === 'error' || syncStatus === 'conflict') && <div className={`cloud-sync-status ${syncStatus}`}>
             <span role="status">{syncStatus === 'conflict' ? 'Sync conflict' : syncError}</span>
             {syncStatus === 'error' && <button onClick={() => setSyncRetry((count) => count + 1)}>Retry</button>}
@@ -1627,10 +1644,13 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             <header className="page-header"><div><p className="eyebrow">Deliberate work</p><h1>Focus</h1></div></header>
             <div className="focus-layout">
               <section className="focus-main-card">
-                <span className={timerRunning && !timerPaused ? 'live-dot running' : 'live-dot'} />
-                <select value={focusSelectedTask?.id ?? ''} disabled={!focusTasks.length} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
-                  {focusTasks.length ? focusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>) : <option value="">No unfinished tasks</option>}
-                </select>
+                <div className="focus-card-topline"><span className={timerRunning && !timerPaused ? 'live-dot running' : 'live-dot'} />{timerRunning ? timerPaused ? 'Session paused' : 'Session in progress' : 'Ready when you are'}</div>
+                <label className="focus-task-label">Working on
+                  <select value={focusSelectedTask?.id ?? ''} disabled={!focusTasks.length || timerRunning} onChange={(event) => changeFocusedTask(Number(event.target.value))}>
+                    {focusTasks.length ? focusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>) : <option value="">No unfinished tasks</option>}
+                  </select>
+                </label>
+                <div className="focus-timer-caption">Elapsed focus time</div>
                 <div className="focus-large-time">{formatTime(seconds)}</div>
                 {timerPaused && <span className="paused-label">Paused</span>}
                 <div className="focus-actions">
@@ -1643,8 +1663,24 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                     </>
                   )}
                 </div>
+                <p className="focus-timer-note">Timer sessions are the source for your focus totals and insights.</p>
               </section>
-              <section className="session-card"><h2>Recent sessions</h2>{sessions.length ? sessions.slice(0, 6).map((session) => <div className="session-row" key={session.id}><div><strong>{session.task}</strong></div><b>{formatDuration(Math.round(session.seconds / 60))}</b><button className="delete-button" onClick={() => setSessions((items) => items.filter((item) => item.id !== session.id))} aria-label="Delete session"><Trash2 size={14} /></button></div>) : <div className="empty-state">Completed focus sessions will appear here.</div>}</section>
+              <section className="session-card">
+                <div className="session-card-heading"><div><p className="eyebrow">Your activity</p><h2>Recent sessions</h2></div><span>{sessions.length} total</span></div>
+                {sessions.length ? <div className="session-list">{sessions.slice(0, 6).map((session) => <div className="session-row" key={session.id}>
+                  <div className="session-copy"><strong>{session.task}</strong><small>{new Date(`${session.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {session.source === 'manual' ? 'Untracked' : 'Timer'}</small></div>
+                  <b>{formatDuration(Math.round(session.seconds / 60))}</b>
+                  <button className="delete-button" onClick={() => { setDeletedSession(session); setSessions((items) => items.filter((item) => item.id !== session.id)) }} aria-label={`Delete ${session.task} session`}><Trash2 size={14} /></button>
+                </div>)}</div> : <div className="session-empty">Your completed timer sessions will appear here.</div>}
+                {deletedSession && <div className="session-undo" role="status"><span>Session deleted</span><button type="button" onClick={undoSessionDelete}>Undo</button></div>}
+                <div className="missed-session">
+                  <div><strong>Missed the timer?</strong><p>Add it to your log. Untracked sessions stay out of focus stats.</p></div>
+                  <div className="missed-session-controls">
+                    <label><input type="number" min="1" max="240" step="1" value={missedSessionMinutes} aria-label="Missed session duration in minutes" onChange={(event) => setMissedSessionMinutes(Number(event.target.value))} /> min</label>
+                    <button type="button" className="secondary-button" disabled={!focusSelectedTask || timerRunning || missedSessionMinutes < 1 || missedSessionMinutes > 240} onClick={logMissedSession}><Plus size={14} /> Log session</button>
+                  </div>
+                </div>
+              </section>
             </div>
             <section className="focus-insights-section" aria-label="Insights">
               <div className="collapsible-divider">
@@ -1679,6 +1715,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                   <div><span>Tasks completed</span><strong>{periodTasksCompleted}</strong></div>
                   <div><span>Average focus per day</span><strong>{formatDuration(periodAverageDailyMinutes)}</strong></div>
                   <div><span>Average session</span><strong>{formatDuration(periodAverageSessionMinutes)}</strong></div>
+                  <div><span>Longest session</span><strong>{formatDuration(Math.round(periodLongestSessionSeconds / 60))}</strong></div>
                 </div>
                 <div className="insight-grid">
                   <section className="chart-card"><h2>Focus time by {insightPeriod === 'week' ? 'day' : insightPeriod === 'month' ? 'week' : 'month'}</h2>{periodFocusSeconds ? <div className={`bar-chart ${insightPeriod === 'month' ? 'month-bars' : insightPeriod === 'year' ? 'all-time-bars' : ''}`} style={{ gridTemplateColumns: `repeat(${periodBars.length}, minmax(0, 1fr))` }}>{periodBars.map((bar) => <div key={bar.label} aria-label={`${bar.label}: ${formatDuration(Math.floor(bar.seconds / 60))}`}><small>{bar.seconds ? formatDuration(Math.floor(bar.seconds / 60)) : '—'}</small><div className={bar.seconds ? 'chart-bar' : 'chart-bar empty'} style={{ height: maxPeriodBarSeconds ? `${bar.seconds / maxPeriodBarSeconds * 100}%` : '0%' }} title={`${bar.label}: ${formatDuration(Math.floor(bar.seconds / 60))}`} /><span>{bar.label}</span></div>)}</div> : <div className="chart-empty">Complete a focus session to see activity for this {insightPeriod}.</div>}</section>

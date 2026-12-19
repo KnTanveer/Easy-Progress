@@ -12,6 +12,7 @@ import {
   type PersistedDataKey, type UserSyncState,
 } from './cloudData'
 import './App.css'
+import './design.css'
 
 type Priority = 'High' | 'Medium' | 'Low'
 type ThemePreference = 'light' | 'dark' | 'auto'
@@ -1375,6 +1376,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
           <>
             <header className="topbar">
               <div><p className="eyebrow">{todayLabel}</p><h1>{greeting}, {profileName}</h1></div>
+              <div className="header-status-pill"><span className="status-dot" aria-hidden="true" /><span>{workspaceName}</span></div>
             </header>
             {!hasHomeLeftWidgets && !hasHomeRightWidgets && <div className="home-widgets-empty"><p>All widgets are hidden.</p><button className="text-button" onClick={() => setShowSettings(true)}>Choose widgets in Settings</button></div>}
             <div className={`dashboard-grid ${homeLayoutClass}`}>
@@ -1640,8 +1642,11 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         )}
 
         {activeView === 'Focus' && (
-          <section className="view-page">
-            <header className="page-header"><div><p className="eyebrow">Deliberate work</p><h1>Focus</h1></div></header>
+          <section className="view-page focus-page">
+            <header className="page-header">
+              <div><p className="eyebrow">Deliberate work</p><h1>Focus</h1></div>
+              <div className="header-status-pill"><span className="status-dot" aria-hidden="true" /><span>Today:</span><strong>{formatDuration(Math.floor(totalProductiveSeconds / 60))} / {formatDuration(capacity)} goal</strong></div>
+            </header>
             <div className="focus-layout">
               <section className="focus-main-card">
                 <div className="focus-card-topline"><span className={timerRunning && !timerPaused ? 'live-dot running' : 'live-dot'} />{timerRunning ? timerPaused ? 'Session paused' : 'Session in progress' : 'Ready when you are'}</div>
@@ -1650,9 +1655,11 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                     {focusTasks.length ? focusTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>) : <option value="">No unfinished tasks</option>}
                   </select>
                 </label>
-                <div className="focus-timer-caption">Elapsed focus time</div>
-                <div className="focus-large-time">{formatTime(seconds)}</div>
-                {timerPaused && <span className="paused-label">Paused</span>}
+                <div className="focus-timer-stage">
+                  <span className="focus-timer-status">{timerRunning ? (timerPaused ? 'Paused' : 'Focusing') : seconds > 0 ? 'Paused' : 'Ready'}</span>
+                  <div className="focus-large-time">{formatTime(seconds)}</div>
+                  <span className="focus-timer-task">{focusSelectedTask?.title ?? 'No unfinished tasks'}</span>
+                </div>
                 <div className="focus-actions">
                   {!timerRunning ? (
                     <button className="timer-button" onClick={() => focusSelectedTask && startTimer(focusSelectedTask.id)} disabled={!focusSelectedTask}><Play size={18} />Start focus session</button>
@@ -1683,16 +1690,14 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
               </section>
             </div>
             <section className="focus-insights-section" aria-label="Insights">
-              <div className="collapsible-divider">
-                <span aria-hidden="true" />
-                <button type="button" aria-expanded={showInsights} aria-controls="focus-insights-content" onClick={() => setShowInsights((shown) => !shown)}>
-                  <span>{showInsights ? 'Hide insights' : 'Show insights'}</span>
-                  <ChevronDown size={15} className={showInsights ? 'expanded' : ''} />
-                </button>
-                <span aria-hidden="true" />
-              </div>
-              <div id="focus-insights-content" hidden={!showInsights}>
-                <header className="page-header"><div><p className="eyebrow">Focus history</p><h1>Insights</h1></div></header>
+              <header className="insights-header">
+                <div className="insights-title-group">
+                  <div><p className="eyebrow">Focus history</p><h2>Insights</h2></div>
+                  <button type="button" className="insights-toggle" aria-expanded={showInsights} aria-controls="focus-insights-content" onClick={() => setShowInsights((shown) => !shown)}>
+                    <span>{showInsights ? 'Hide insights' : 'Show insights'}</span>
+                    <ChevronDown size={15} className={showInsights ? 'expanded' : ''} />
+                  </button>
+                </div>
                 <div className="insight-controls">
                   <div className="segmented" role="group" aria-label="Insight period">
                     {(['week', 'month', 'year'] as const).map((period) => <button
@@ -1709,6 +1714,8 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                     <button type="button" aria-label={`Next ${insightPeriod}`} disabled={insightPeriodOffset >= 0} onClick={() => setInsightPeriodOffset((offset) => Math.min(0, offset + 1))}><ChevronRight size={17} /></button>
                   </div>
                 </div>
+              </header>
+              <div id="focus-insights-content" className="insights-body" hidden={!showInsights}>
                 <div className="insight-stats">
                   <div><span>Focus time</span><strong>{formatDuration(Math.floor(periodFocusSeconds / 60))}</strong></div>
                   <div><span>Sessions</span><strong>{periodSessions.length}</strong></div>

@@ -29,14 +29,13 @@ type SearchResult =
   | { kind: 'Task'; item: Task }
   | { kind: 'Event'; item: EventItem }
   | { kind: 'Goal'; item: Goal }
-type HomeWidgets = { progress: boolean; tasks: boolean; focus: boolean; productiveTime: boolean; events: boolean }
+type HomeWidgets = { progress: boolean; tasks: boolean; focus: boolean; events: boolean }
 
-const defaultHomeWidgets: HomeWidgets = { progress: true, tasks: true, focus: true, productiveTime: true, events: true }
+const defaultHomeWidgets: HomeWidgets = { progress: true, tasks: true, focus: true, events: true }
 const homeWidgetOptions: Array<{ key: keyof HomeWidgets; label: string }> = [
   { key: 'progress', label: "Today's progress" },
   { key: 'tasks', label: "Today's tasks" },
   { key: 'focus', label: 'Focus timer' },
-  { key: 'productiveTime', label: "Today's focus time" },
   { key: 'events', label: 'Upcoming events' },
 ]
 
@@ -141,7 +140,6 @@ function migrateHomeWidgets(value: unknown): HomeWidgets {
     progress: typeof value.progress === 'boolean' ? value.progress : defaultHomeWidgets.progress,
     tasks: typeof value.tasks === 'boolean' ? value.tasks : defaultHomeWidgets.tasks,
     focus: typeof value.focus === 'boolean' ? value.focus : defaultHomeWidgets.focus,
-    productiveTime: typeof value.productiveTime === 'boolean' ? value.productiveTime : defaultHomeWidgets.productiveTime,
     events: typeof value.events === 'boolean' ? value.events : defaultHomeWidgets.events,
   }
 }
@@ -1238,7 +1236,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     ]
   }, [tasks, events, goals, search])
   const hasHomeLeftWidgets = homeWidgets.progress || homeWidgets.tasks
-  const hasHomeRightWidgets = homeWidgets.focus || homeWidgets.productiveTime || homeWidgets.events
+  const hasHomeRightWidgets = homeWidgets.focus || homeWidgets.events
   const homeLayoutClass = !hasHomeLeftWidgets ? 'right-only' : !hasHomeRightWidgets ? 'left-only' : ''
   const removeEvent = (id: number) => {
     setEvents((items) => items.filter((item) => item.id !== id))
@@ -1274,16 +1272,13 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         <small>{date.toLocaleDateString('en-US', { month: 'short' })}</small>
       </div>
       <div className="event-details">
-        <div className="event-time-row"><time dateTime={item.startsAt}>{date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</time>{isPast && <span className="event-past-label">Past</span>}</div>
+        <div className="event-time-row"><time dateTime={item.startsAt}>{date.toLocaleDateString('en-US', { weekday: 'short' })} · {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</time>{isPast && <span className="event-past-label">Past</span>}</div>
         <h2 className="event-title">
           {item.title}
           {!isPast && (
-            <span className="event-days-left">
-              <span className="event-days-dot" />
-              {daysLeft === 0
-                ? 'Today'
-                : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`}
-            </span>
+            <span className="event-days-left"> · {daysLeft === 0
+              ? 'Today'
+              : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`}</span>
           )}
         </h2>
         {item.location && <p className="event-location">{item.location}</p>}
@@ -1442,11 +1437,6 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
                       </>
                     )}
                   </div>
-                </section>}
-                {homeWidgets.productiveTime && <section className="time-card">
-                  <div className="card-title"><span>Today's focus time</span></div>
-                  <div className="time-total">{formatDuration(Math.floor(totalProductiveSeconds / 60))}</div>
-                  <div className="time-empty">{todaySessions.length ? `${todaySessions.length} completed focus ${todaySessions.length === 1 ? 'session' : 'sessions'} today.` : 'Focus sessions will appear here after you track them.'}</div>
                 </section>}
               </aside>
             </div>

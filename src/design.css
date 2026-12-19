@@ -2822,3 +2822,782 @@ html[data-theme] .estimate-current {
   background: transparent;
   font-weight: 500;
 }
+
+/* ============================ Fixes pass ============================ */
+
+/* Tasks rows: keep columns aligned when the Today/Backlog chip is absent (completed tasks) */
+html[data-theme] .management-list .task-row {
+  align-items: center;
+  grid-template-columns: 18px 22px minmax(0, 1fr) 68px 56px 64px;
+  grid-template-areas: "handle check main toggle duration actions";
+  gap: 10px;
+}
+html[data-theme] .management-list .task-row .task-drag-handle { grid-area: handle; }
+html[data-theme] .management-list .task-row .check-button { grid-area: check; }
+html[data-theme] .management-list .task-row .task-main { grid-area: main; min-width: 0; }
+html[data-theme] .management-list .task-row .today-toggle { grid-area: toggle; justify-self: start; align-self: center; }
+html[data-theme] .management-list .task-row .duration { grid-area: duration; align-self: center; }
+html[data-theme] .management-list .task-row .row-actions { grid-area: actions; align-self: center; }
+
+/* Events list spacing */
+html[data-theme] .events-page .event-toolbar {
+  height: auto;
+  min-height: 0;
+  align-items: center;
+  margin: 0 0 14px;
+}
+html[data-theme] .event-list { gap: 10px; }
+html[data-theme] .event-card {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+html[data-theme] .event-date-block {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+}
+html[data-theme] .event-date-block span,
+html[data-theme] .event-date-block small { font-size: 9px; line-height: 12px; }
+html[data-theme] .event-date-block strong { font-size: 18px; line-height: 21px; }
+html[data-theme] .event-time-row { gap: 6px; font-size: 12px; line-height: 16px; }
+html[data-theme] .event-details h2 { margin-top: 2px; font-size: 14px; line-height: 19px; }
+html[data-theme] .event-title { gap: 6px; }
+html[data-theme] .event-days-left { padding: 2px 6px; font-size: 10px; }
+html[data-theme] .event-past-label { padding: 2px 6px; font-size: 10px; }
+html[data-theme] .event-location,
+html[data-theme] .event-notes { margin-top: 2px; font-size: 12px; line-height: 17px; }
+html[data-theme] .event-actions { gap: 2px; align-self: center; }
+
+/* Calendar mode: no overlap between header, view toggle, and calendar card */
+html[data-theme] .events-page.calendar-mode { gap: 0; }
+html[data-theme] .calendar-mode .page-header {
+  height: auto;
+  flex: 0 0 auto;
+  min-height: 0;
+  margin-bottom: 10px;
+  align-items: center;
+}
+html[data-theme] .calendar-mode .event-toolbar {
+  height: auto;
+  flex: 0 0 auto;
+  margin-bottom: 10px;
+  align-items: center;
+}
+html[data-theme] .calendar-mode .calendar-card { padding: 10px; }
+html[data-theme] .calendar-mode .calendar-header { min-height: 32px; margin-bottom: 6px; }
+
+/* Focus timer: center all content */
+html[data-theme] .focus-timer-stage {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 28px 20px;
+}
+html[data-theme] .focus-timer-inner { align-items: center; text-align: center; }
+html[data-theme] .focus-main-card {
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 18px;
+}
+html[data-theme] .focus-main-card .focus-card-topline { align-self: center; }
+html[data-theme] .focus-main-card .focus-task-label {
+  align-items: center;
+  gap: 6px;
+  max-width: 360px;
+  text-align: center;
+}
+html[data-theme] .focus-main-card .focus-task-label select {
+  text-align: center;
+  text-align-last: center;
+}
+html[data-theme] .focus-main-card .focus-timer-task { text-align: center; }
+html[data-theme] .focus-main-card .focus-actions { justify-content: center; }
+html[data-theme] .focus-main-card .focus-timer-note {
+  align-self: center;
+  max-width: 420px;
+  text-align: center;
+}
+
+/* Settings: Home widgets as clean switches */
+html[data-theme] .settings-modal .settings-widget-options label {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  color: var(--ds-text);
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+html[data-theme] .settings-modal .settings-widget-options input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: 999px;
+  background: var(--ds-high);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+html[data-theme] .settings-modal .settings-widget-options input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ds-outline);
+  transform: translateY(-50%);
+  transition: left 120ms ease, background 120ms ease;
+}
+html[data-theme] .settings-modal .settings-widget-options input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+html[data-theme] .settings-modal .settings-widget-options input[type="checkbox"]:checked::after {
+  left: 16px;
+  background: #fff;
+}
+html[data-theme] .settings-modal .settings-widget-options input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Task modal: full-width input and event-modal sizing */
+html[data-theme] .task-editor-dialog {
+  width: min(440px, calc(100vw - 32px));
+  border-radius: 16px;
+}
+html[data-theme] .task-editor-dialog .task-editor { gap: 12px; padding: 20px; }
+html[data-theme] .task-editor-heading { align-items: center; gap: 12px; margin-bottom: 2px; }
+html[data-theme] .task-editor-heading h3 { font-size: 18px; line-height: 24px; letter-spacing: -0.2px; }
+html[data-theme] .task-editor-heading .cancel-button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ds-outline);
+  background: transparent;
+}
+html[data-theme] .task-editor-fields { display: flex; flex-direction: column; gap: 12px; }
+html[data-theme] .task-editor-fields .task-title-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  color: var(--ds-text-variant);
+  font-size: 12px;
+  font-weight: 700;
+}
+html[data-theme] .task-editor-fields .task-title-field input {
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  padding: 0 10px;
+  color: var(--ds-text);
+  background: var(--ds-container);
+  font-family: var(--ds-font-body);
+  font-size: 13px;
+  font-weight: 400;
+}
+html[data-theme] .task-editor-fields .task-title-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+html[data-theme] .selection-field { gap: 6px; }
+html[data-theme] .selection-field > span { font-size: 12px; }
+html[data-theme] .selection-chips { gap: 2px; }
+html[data-theme] .selection-chips button {
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+html[data-theme] .task-placement-options { gap: 2px; }
+html[data-theme] .task-placement-options .today-toggle {
+  height: 30px;
+  border-radius: 6px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+html[data-theme] .estimate-field { gap: 6px; }
+html[data-theme] .estimate-heading { font-size: 12px; }
+html[data-theme] .estimate-control { gap: 6px; }
+html[data-theme] .estimate-presets { gap: 2px; }
+html[data-theme] .estimate-presets button { height: 30px; padding: 0 10px; font-size: 11px; }
+html[data-theme] .custom-estimate { height: 30px; font-size: 11px !important; }
+html[data-theme] .form-keyboard-hint { font-size: 10px; }
+html[data-theme] .task-editor-actions { gap: 6px; margin-top: 2px; }
+html[data-theme] .task-editor-actions button { height: 34px; border-radius: 8px; padding: 0 14px; font-size: 12px; }
+
+/* Event modal: same footer sizing as task modal */
+html[data-theme] .event-editor-dialog { width: min(440px, calc(100vw - 32px)); }
+html[data-theme] .event-editor { gap: 12px; padding: 20px; }
+html[data-theme] .event-editor-heading { margin-bottom: 2px; }
+html[data-theme] .event-editor-heading h2 { font-size: 18px; line-height: 24px; }
+html[data-theme] .event-editor-heading p { margin-top: 3px; font-size: 11px; }
+html[data-theme] .event-editor-heading .cancel-button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+html[data-theme] .event-editor > label { gap: 6px; font-size: 12px; }
+html[data-theme] .event-editor > label input { height: 36px; padding: 0 10px; font-size: 13px; }
+html[data-theme] .event-editor > label textarea { padding: 8px 10px; font-size: 13px; }
+html[data-theme] .event-editor-actions { gap: 6px; margin-top: 2px; }
+html[data-theme] .event-editor-actions button { height: 34px; border-radius: 8px; padding: 0 14px; font-size: 12px; }
+html[data-theme] .event-editor-actions .cancel-button { border: 0; background: transparent; }
+
+/* Mobile fixes pass */
+@media (max-width: 760px) {
+  html[data-theme] .management-list .task-row {
+    grid-template-columns: 18px 22px minmax(0, 1fr) 50px 56px;
+    grid-template-areas: "handle check main duration actions";
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  html[data-theme] .events-page .event-toolbar { margin-bottom: 12px; }
+  html[data-theme] .event-card {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 12px;
+  }
+  html[data-theme] .event-date-block { width: 46px; height: 46px; }
+  html[data-theme] .settings-modal .settings-widget-options label {
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 12px;
+  }
+  html[data-theme] .calendar-mode .page-header { height: auto; flex-basis: auto; margin-bottom: 8px; }
+  html[data-theme] .calendar-mode .event-toolbar { margin-bottom: 8px; }
+  html[data-theme] .calendar-mode .calendar-card { padding: 8px; }
+  html[data-theme] .calendar-mode .calendar-header { min-height: 28px; margin-bottom: 4px; }
+}
+@media (max-width: 520px) {
+  html[data-theme] .management-list .task-row {
+    grid-template-columns: 18px 22px minmax(0, 1fr) 52px;
+    grid-template-areas: "handle check main actions";
+  }
+  html[data-theme] .management-list .task-row .duration { display: none; }
+  html[data-theme] .events-page .event-list { gap: 8px; }
+  html[data-theme] .event-card { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 11px; }
+  html[data-theme] .event-card .event-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  html[data-theme] .event-date-block { width: 40px; height: 40px; }
+  html[data-theme] .event-date-block strong { font-size: 16px; line-height: 19px; }
+  html[data-theme] .event-date-block span,
+  html[data-theme] .event-date-block small { font-size: 9px; line-height: 11px; }
+  html[data-theme] .event-details h2 { font-size: 13px; line-height: 18px; }
+  html[data-theme] .event-time-row,
+  html[data-theme] .event-location,
+  html[data-theme] .event-notes { font-size: 11px; line-height: 16px; }
+  html[data-theme] .task-editor-dialog .task-editor,
+  html[data-theme] .event-editor { padding: 16px; }
+}
+
+/* ============================ Compact scale ============================ */
+html[data-theme] .main { max-width: 1120px; padding: 20px 28px 44px; }
+html[data-theme] .topbar { min-height: 36px; margin-bottom: 20px; gap: 12px; }
+html[data-theme] .topbar h1,
+html[data-theme] .page-header h1,
+html[data-theme] .placeholder-view h1 { font-size: 24px; line-height: 30px; letter-spacing: -0.4px; }
+html[data-theme] .eyebrow { margin-bottom: 3px; font-size: 11px; }
+html[data-theme] .page-header { min-height: 44px; margin-bottom: 16px; gap: 12px; }
+html[data-theme] .header-status-pill { gap: 6px; padding: 5px 12px; font-size: 11px; }
+html[data-theme] .header-status-pill strong { font-size: 11px; }
+html[data-theme] .header-status-pill .status-dot { width: 6px; height: 6px; }
+
+/* Icon rail */
+html[data-theme] .app-shell { grid-template-columns: 68px minmax(0, 1fr); }
+html[data-theme] .sidebar { padding: 18px 0; }
+html[data-theme] .brand-mark { width: 36px; height: 36px; border-radius: 8px; }
+html[data-theme] .brand-mark svg { width: 13px; height: 13px; }
+html[data-theme] .main-nav { gap: 6px; }
+html[data-theme] .nav-item { width: 38px; height: 38px; border-radius: 9px; }
+html[data-theme] .nav-item svg { width: 17px; height: 17px; }
+html[data-theme] .sidebar-bottom { gap: 6px; }
+
+/* Buttons and controls */
+html[data-theme] .primary-button,
+html[data-theme] .timer-button {
+  height: 34px;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+html[data-theme] .primary-button svg,
+html[data-theme] .timer-button svg,
+html[data-theme] .text-button svg { width: 14px; height: 14px; }
+html[data-theme] .text-button {
+  height: 28px;
+  gap: 5px;
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+html[data-theme] .secondary-button { height: 30px; gap: 5px; border-radius: 7px; padding: 0 10px; font-size: 11px; }
+html[data-theme] .edit-button,
+html[data-theme] .delete-button,
+html[data-theme] .goal-actions .goal-edit,
+html[data-theme] .goal-actions .goal-delete { width: 28px; height: 28px; }
+html[data-theme] .edit-button svg,
+html[data-theme] .delete-button svg { width: 13px; height: 13px; }
+html[data-theme] .task-drag-handle { width: 16px; height: 28px; }
+html[data-theme] .task-drag-handle svg { width: 13px; height: 13px; }
+html[data-theme] .segmented { gap: 3px; padding: 3px; border-radius: 8px; }
+html[data-theme] .segmented button { height: 26px; border-radius: 6px; padding: 0 12px; font-size: 12px; }
+html[data-theme] .check-button { width: 18px; height: 18px; border-width: 2px; border-radius: 5px; }
+html[data-theme] .check-button svg { width: 11px; height: 11px; }
+html[data-theme] .task-main strong { font-size: 13px; }
+html[data-theme] .task-main .task-completion-date { font-size: 10px; line-height: 13px; }
+html[data-theme] .duration { font-size: 12px; }
+html[data-theme] .priority { padding: 3px 7px; font-size: 11px; }
+
+/* Home */
+html[data-theme] .dashboard-grid { gap: 16px; }
+html[data-theme] .left-column,
+html[data-theme] .right-column { gap: 16px; }
+html[data-theme] .progress-card {
+  gap: 16px;
+  padding: 18px;
+  border-radius: 16px;
+}
+html[data-theme] .progress-heading { font-size: 15px; }
+html[data-theme] .progress-date { height: 26px; padding: 0 7px; font-size: 11px; }
+html[data-theme] .progress-date svg { width: 12px; height: 12px; }
+html[data-theme] .progress-content { gap: 12px; }
+html[data-theme] .metric strong { font-size: 20px; line-height: 25px; }
+html[data-theme] .metric span { margin-top: 2px; font-size: 12px; }
+html[data-theme] .ring { width: 72px; height: 72px; }
+html[data-theme] .ring::before { width: 58px; height: 58px; }
+html[data-theme] .ring div { font-size: 12px; }
+html[data-theme] .home-tasks-widget,
+html[data-theme] .home-events-card,
+html[data-theme] .focus-card { gap: 12px; padding: 18px; border-radius: 12px; }
+html[data-theme] .section-heading h2,
+html[data-theme] .card-title,
+html[data-theme] .focus-header { font-size: 15px; }
+html[data-theme] .section-heading span { padding: 3px 7px; font-size: 11px; }
+html[data-theme] .home-tasks-widget .task-list .task-row {
+  min-height: 44px;
+  grid-template-columns: 20px minmax(0, 1fr) 48px 54px 28px;
+  gap: 10px;
+  padding: 7px 4px;
+}
+html[data-theme] .home-events-list { gap: 6px; }
+html[data-theme] .home-event-item { gap: 12px; padding: 10px 12px; border-radius: 8px; }
+html[data-theme] .home-event-date { width: 40px; height: 40px; border-radius: 6px; }
+html[data-theme] .home-event-date strong { font-size: 12px; line-height: 14px; }
+html[data-theme] .home-event-date small { font-size: 10px; }
+html[data-theme] .home-event-copy strong { font-size: 13px; }
+html[data-theme] .home-event-copy small { font-size: 11px; }
+html[data-theme] .time-empty { font-size: 12px; }
+html[data-theme] .focus-select { height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13px; }
+html[data-theme] .focus-card .timer { height: 66px; border-radius: 10px; font-size: 26px; }
+html[data-theme] .focus-card .focus-actions .timer-button { flex: 1; }
+
+/* Tasks */
+html[data-theme] .toolbar { gap: 12px; margin: 4px 0 14px; }
+html[data-theme] .task-tools { gap: 12px; }
+html[data-theme] .task-count-label { font-size: 12px; }
+html[data-theme] .search-input { height: 32px; border-radius: 8px; padding: 0 10px; }
+html[data-theme] .search-input svg { width: 13px; height: 13px; }
+html[data-theme] .search-input .filter-search { width: 150px; height: 30px; font-size: 12px; }
+html[data-theme] .task-list.management-list { border-radius: 10px; }
+html[data-theme] .management-list .task-row {
+  min-height: 46px;
+  grid-template-columns: 18px 22px minmax(0, 1fr) 66px 52px 60px;
+  gap: 10px;
+  padding: 7px 14px;
+}
+html[data-theme] .today-toggle { height: 24px; padding: 0 7px; font-size: 11px; }
+
+/* Events and calendar */
+html[data-theme] .calendar-card { border-radius: 12px; }
+html[data-theme] .calendar-header h2 { font-size: 18px; }
+html[data-theme] .calendar-header > div:first-child span { font-size: 11px; }
+html[data-theme] .calendar-nav { padding: 3px; border-radius: 8px; }
+html[data-theme] .calendar-nav .secondary-button { height: 28px; font-size: 11px; }
+html[data-theme] .calendar-nav .calendar-step-button { width: 28px; }
+html[data-theme] .calendar-nav .today-button { min-width: 48px; }
+html[data-theme] .calendar-grid { gap: 6px; }
+html[data-theme] .calendar-weekday { font-size: 11px; }
+html[data-theme] .calendar-day { padding: 6px; border-radius: 8px; }
+html[data-theme] .calendar-day-number { font-size: 12px; }
+html[data-theme] .calendar-event-chip { padding: 3px 5px; border-radius: 5px; }
+html[data-theme] .calendar-event-chip time { font-size: 9px; }
+html[data-theme] .calendar-event-chip span { font-size: 10px; }
+html[data-theme] .calendar-more-events { font-size: 10px; }
+html[data-theme] .calendar-events-dialog { border-radius: 14px; }
+html[data-theme] .calendar-events-heading h2 { font-size: 17px; }
+html[data-theme] .calendar-popup-event { padding: 10px; gap: 8px; }
+html[data-theme] .calendar-popup-event time { font-size: 12px; }
+html[data-theme] .calendar-popup-event h3 { font-size: 14px; }
+html[data-theme] .calendar-popup-event > div > span,
+html[data-theme] .calendar-popup-event p { font-size: 12px; }
+
+/* Goals */
+html[data-theme] .goal-toolbar { gap: 12px; margin: 4px 0 14px; font-size: 12px; }
+html[data-theme] .goal-toolbar > span { font-size: 12px; }
+html[data-theme] .goal-category-filters { gap: 3px; padding: 3px; border-radius: 8px; }
+html[data-theme] .goal-category-filters button { height: 26px; padding: 0 11px; font-size: 12px; }
+html[data-theme] .goals-grid { gap: 12px; }
+html[data-theme] .goal-card { padding: 18px; border-radius: 12px; }
+html[data-theme] .goal-card h2 { font-size: 14px; line-height: 19px; }
+html[data-theme] .goal-title-row { margin-bottom: 10px; }
+html[data-theme] .goal-category { padding: 3px 7px; font-size: 11px; }
+html[data-theme] .goal-track { height: 6px; margin-top: 8px; }
+html[data-theme] .goal-milestones { gap: 6px; margin-top: 10px; }
+html[data-theme] .milestone-toggle { width: 18px; height: 18px; border-radius: 5px; }
+html[data-theme] .milestone-title { font-size: 12px; line-height: 18px; }
+html[data-theme] .goal-card-footer { margin-top: 10px; }
+html[data-theme] .milestone-expand,
+html[data-theme] .goal-card-footer .milestone-expand { height: 26px; padding: 0 8px; font-size: 11px; }
+html[data-theme] .collapsible-divider { margin: 20px 0 14px; }
+html[data-theme] .collapsible-divider button { height: 28px; padding: 0 10px; font-size: 11px; }
+html[data-theme] .goal-form { gap: 12px; margin-bottom: 16px; padding: 16px; }
+html[data-theme] .goal-form-fields { gap: 10px; }
+html[data-theme] .goal-form-fields input,
+html[data-theme] .goal-form-fields select,
+html[data-theme] .milestone-input-row input { height: 36px; padding: 0 10px; font-size: 13px; }
+html[data-theme] .add-milestone-button { height: 28px; font-size: 11px; }
+html[data-theme] .goal-form-actions button { height: 34px; padding: 0 14px; font-size: 12px; }
+html[data-theme] .empty-state { min-height: 110px; font-size: 12px; }
+
+/* Focus */
+html[data-theme] .focus-page { gap: 22px; }
+html[data-theme] .focus-layout { gap: 16px; }
+html[data-theme] .focus-main-card { padding: 18px; border-radius: 16px; }
+html[data-theme] .focus-card-topline { gap: 6px; padding: 4px 10px; font-size: 11px; }
+html[data-theme] .focus-main-card .focus-task-label { gap: 4px; font-size: 11px; }
+html[data-theme] .focus-task-label select { height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13px; }
+html[data-theme] .focus-timer-stage { padding: 24px 16px; border-radius: 16px; gap: 4px; }
+html[data-theme] .focus-timer-status { font-size: 11px; }
+html[data-theme] .focus-large-time { font-size: 44px; line-height: 52px; letter-spacing: -1.2px; }
+html[data-theme] .focus-timer-task { font-size: 12px; }
+html[data-theme] .focus-main-card .focus-actions .timer-button { height: 34px; padding: 0 18px; font-size: 12px; }
+html[data-theme] .focus-main-card .focus-actions .timer-button svg { width: 14px; height: 14px; }
+html[data-theme] .focus-timer-note { font-size: 11px; }
+html[data-theme] .session-card { gap: 12px; padding: 18px; border-radius: 12px; }
+html[data-theme] .session-card-heading h2 { font-size: 15px; }
+html[data-theme] .session-card-heading > span { padding: 3px 7px; font-size: 11px; }
+html[data-theme] .session-list { gap: 3px; }
+html[data-theme] .session-row { min-height: 42px; gap: 12px; padding: 6px 4px 6px 10px; border-radius: 8px; }
+html[data-theme] .session-row .session-copy strong { font-size: 13px; }
+html[data-theme] .session-row .session-copy small { font-size: 10px; }
+html[data-theme] .session-row b { font-size: 12px; }
+html[data-theme] .session-empty { padding: 18px 12px; font-size: 12px; }
+html[data-theme] .missed-session { gap: 8px; padding-top: 12px; }
+html[data-theme] .missed-session strong { font-size: 13px; }
+html[data-theme] .missed-session p { font-size: 11px; }
+html[data-theme] .missed-session-controls input { width: 56px; height: 30px; font-size: 12px; }
+html[data-theme] .missed-session .secondary-button { font-size: 11px; }
+html[data-theme] .focus-insights-section { gap: 16px; padding-top: 18px; }
+html[data-theme] .insights-header { gap: 12px; }
+html[data-theme] .insights-title-group { gap: 12px; }
+html[data-theme] .insights-title-group h2 { font-size: 18px; line-height: 24px; }
+html[data-theme] .insights-toggle { height: 28px; padding: 0 8px; font-size: 11px; }
+html[data-theme] .insights-toggle svg { width: 13px; height: 13px; }
+html[data-theme] .insight-controls { gap: 10px; }
+html[data-theme] .insight-period-nav { gap: 6px; padding: 3px; }
+html[data-theme] .insight-period-nav button { width: 26px; height: 26px; }
+html[data-theme] .insight-period-nav button svg { width: 14px; height: 14px; }
+html[data-theme] .insight-period-nav strong { min-width: 130px; font-size: 11px; }
+html[data-theme] .insights-body { gap: 16px; }
+html[data-theme] .insight-stats { gap: 10px; }
+html[data-theme] .insight-stats div { min-height: 82px; gap: 6px; padding: 14px; border-radius: 10px; }
+html[data-theme] .insight-stats span { font-size: 11px; }
+html[data-theme] .insight-stats strong { font-size: 19px; line-height: 24px; }
+html[data-theme] .insight-grid { gap: 12px; }
+html[data-theme] .chart-card { min-height: 270px; gap: 16px; padding: 18px; }
+html[data-theme] .chart-card h2 { font-size: 14px; }
+html[data-theme] .bar-chart { height: 190px; gap: 12px; padding-top: 10px; }
+html[data-theme] .bar-chart > div { height: 160px; gap: 6px; }
+html[data-theme] .bar-chart > div small { min-height: 14px; font-size: 11px; }
+html[data-theme] .bar-chart > div > span { font-size: 10px; }
+html[data-theme] .chart-empty { min-height: 150px; font-size: 12px; }
+
+/* Dialogs and settings */
+html[data-theme] .modal-header h2 { font-size: 18px; }
+html[data-theme] .modal-header button,
+html[data-theme] .modal-search button { width: 28px; height: 28px; }
+html[data-theme] .modal-header button svg,
+html[data-theme] .modal-search button svg { width: 14px; height: 14px; }
+html[data-theme] .search-modal { width: min(480px, calc(100vw - 32px)); }
+html[data-theme] .modal-search { height: 46px; grid-template-columns: 18px 1fr 28px; padding: 0 12px; }
+html[data-theme] .modal-search input { height: 44px; font-size: 13px; }
+html[data-theme] .search-results { padding: 6px; }
+html[data-theme] .search-results button { height: 38px; padding: 0 10px; font-size: 13px; }
+html[data-theme] .settings-modal { width: min(500px, calc(100vw - 32px)); padding: 20px; border-radius: 16px; }
+html[data-theme] .settings-modal label { gap: 12px; margin: 12px 0 0; font-size: 11px; }
+html[data-theme] .settings-modal > label > input {
+  width: 220px;
+  height: 34px;
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+html[data-theme] .settings-appearance { gap: 12px; margin: 12px 0 0; font-size: 11px; }
+html[data-theme] .appearance-options { gap: 3px; padding: 3px; border-radius: 8px; }
+html[data-theme] .appearance-options button { height: 28px; min-width: 62px; padding: 0 10px; font-size: 11px; }
+html[data-theme] .appearance-options button svg { width: 12px; height: 12px; }
+html[data-theme] .scheme-options { gap: 8px; }
+html[data-theme] .scheme-options .scheme { width: 28px; height: 28px; }
+html[data-theme] .settings-widget-section { margin-top: 16px; padding-top: 14px; }
+html[data-theme] .settings-widget-heading h3 { font-size: 14px; }
+html[data-theme] .settings-widget-heading p { font-size: 11px; }
+html[data-theme] .settings-widget-options { gap: 6px; margin-top: 10px; }
+html[data-theme] .settings-modal input[type="range"] { height: 20px; margin-top: 6px; }
+html[data-theme] .settings-modal > label > strong { font-size: 12px; }
+html[data-theme] .keyboard-help { margin-top: 16px; padding-top: 14px; }
+html[data-theme] .keyboard-help h3 { margin-bottom: 8px; font-size: 14px; }
+html[data-theme] .shortcut-list { gap: 2px; }
+html[data-theme] .shortcut-list > div { min-height: 26px; font-size: 11px; }
+html[data-theme] .shortcut-list kbd { padding: 1px 6px; font-size: 10px; }
+html[data-theme] .keyboard-help > p { margin-top: 8px; font-size: 11px; }
+html[data-theme] .settings-modal .primary-button { height: 36px; margin-top: 16px; font-size: 12px; }
+
+/* ============================ Mobile spacing fixes ============================ */
+
+/* Home: a single widget column must fill the screen width */
+html[data-theme] .dashboard-grid.left-only,
+html[data-theme] .dashboard-grid.right-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Tasks rows: keep columns and areas in sync with the compact scale */
+@media (max-width: 760px) {
+  html[data-theme] .management-list .task-row {
+    grid-template-columns: 18px 22px minmax(0, 1fr) 50px 60px;
+    grid-template-areas: "handle check main duration actions";
+    gap: 8px;
+    padding: 8px 14px;
+  }
+}
+@media (max-width: 520px) {
+  html[data-theme] .management-list .task-row {
+    grid-template-columns: 18px 22px minmax(0, 1fr) 60px;
+    grid-template-areas: "handle check main actions";
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  html[data-theme] .management-list .task-row .duration,
+  html[data-theme] .management-list .task-row .today-toggle { display: none; }
+
+  /* Events: one compact row with the actions centered on the right */
+  html[data-theme] .event-card {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 12px;
+  }
+  html[data-theme] .event-card .event-actions {
+    grid-column: 3;
+    align-self: center;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-theme] .dashboard-grid {
+    align-items: stretch;
+  }
+  html[data-theme] .left-column,
+  html[data-theme] .right-column {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* ============================ Refinements ============================ */
+
+/* Focus page: Working on select matches the timer stage width */
+html[data-theme] .focus-main-card .focus-task-label {
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  max-width: none;
+  text-align: left;
+}
+html[data-theme] .focus-main-card .focus-task-label select {
+  width: 100%;
+  text-align: left;
+  text-align-last: left;
+}
+
+/* Custom select arrow instead of the native control */
+html[data-theme] .focus-task-label select,
+html[data-theme] .focus-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888f98' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+
+/* Event modal: custom date-time field instead of the native control */
+html[data-theme] .event-editor > label input[type="datetime-local"] {
+  position: relative;
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0 38px 0 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  color: var(--ds-text);
+  background-color: var(--ds-container);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888f98' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+  font-family: var(--ds-font-body);
+  cursor: pointer;
+}
+html[data-theme] .event-editor > label input[type="datetime-local"]:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+html[data-theme] .event-editor > label input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 38px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Focus recent sessions: steady spacing for time and delete button */
+html[data-theme] .session-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: 12px;
+}
+html[data-theme] .session-row .session-copy { min-width: 0; }
+html[data-theme] .session-row b {
+  justify-self: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme] .session-row .delete-button { justify-self: end; }
+
+/* Tasks rows: steady columns for schedule, time and actions */
+html[data-theme] .management-list .task-row .today-toggle {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  text-align: center;
+}
+html[data-theme] .management-list .task-row .duration {
+  justify-self: end;
+  width: auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html[data-theme] .management-list .task-row .row-actions {
+  justify-self: end;
+  gap: 2px;
+}
+@media (max-width: 760px) {
+  html[data-theme] .management-list .task-row .today-toggle { display: none; }
+}
+
+/* Events list: same look as the Home page Upcoming events widget */
+html[data-theme] .events-page .event-list {
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid var(--ds-border);
+  border-radius: 12px;
+  background: var(--ds-low);
+  box-shadow: var(--ds-shadow);
+}
+html[data-theme] .events-page .event-card {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-container);
+  box-shadow: none;
+}
+html[data-theme] .events-page .event-card:hover { background: var(--ds-high); }
+html[data-theme] .events-page .event-card.past { background: var(--ds-container); }
+html[data-theme] .events-page .event-date-block {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-high);
+}
+html[data-theme] .events-page .event-date-block span { display: none; }
+html[data-theme] .events-page .event-date-block strong { font-size: 12px; line-height: 14px; }
+html[data-theme] .events-page .event-date-block small { font-size: 10px; line-height: 12px; }
+html[data-theme] .events-page .event-time-row {
+  gap: 4px;
+  margin: 0;
+  color: var(--ds-text-variant);
+  font-size: 11px;
+  line-height: 14px;
+}
+html[data-theme] .events-page .event-title {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+}
+html[data-theme] .events-page .event-days-left {
+  display: inline;
+  border-radius: 0;
+  padding: 0;
+  color: var(--ds-text-variant);
+  background: transparent;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: normal;
+}
+html[data-theme] .events-page .event-location,
+html[data-theme] .events-page .event-notes { margin-top: 2px; font-size: 11px; line-height: 15px; }
+html[data-theme] .events-page .event-actions { align-self: center; gap: 2px; }
+@media (max-width: 520px) {
+  html[data-theme] .events-page .event-list { padding: 12px; }
+  html[data-theme] .events-page .event-card { gap: 10px; padding: 9px 10px; }
+}
+
+/* Dark theme: keep the custom select arrow after the dark control rules */
+html[data-theme="dark"] .focus-main-card .focus-task-label select,
+html[data-theme="dark"] .focus-task-label select,
+html[data-theme="dark"] .focus-select {
+  background-color: var(--ds-container);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888f98' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+}

@@ -3429,7 +3429,11 @@ html[data-theme] .dashboard-grid.right-only {
 
 /* ============================ Refinements ============================ */
 
-/* Focus page: Working on select matches the timer stage width */
+/* Focus page: the timer stage and the Working on select share the full card width */
+html[data-theme] .focus-main-card .focus-timer-stage {
+  align-self: stretch;
+  width: 100%;
+}
 html[data-theme] .focus-main-card .focus-task-label {
   align-items: stretch;
   gap: 6px;

@@ -267,6 +267,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   const previousTaskPositions = useRef(new Map<number, number>())
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [ultraFocus, setUltraFocus] = useStoredState(getUserStorageKey(user.id, 'ep-ultra-focus'), false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const profileMenuRef = useRef<HTMLDivElement>(null)
   const desktopProfileMenuRef = useRef<HTMLDivElement>(null)
@@ -309,6 +310,16 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
     const interval = window.setInterval(() => setSeconds((value) => value + 1), 1000)
     return () => window.clearInterval(interval)
   }, [timerRunning, timerPaused])
+
+  useEffect(() => {
+    if (!ultraFocus) return
+    if (activeView !== 'Goals') setActiveView('Goals')
+    setShowTaskForm(false)
+    setShowEventForm(false)
+    setShowSearch(false)
+    setShowProfileMenu(false)
+    setOpenCalendarDate(null)
+  }, [ultraFocus, activeView])
 
   useEffect(() => {
     if (activeView !== 'Events' && activeView !== 'Today') return
@@ -1304,7 +1315,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
   </div>
 
   return (
-    <div className={`app-shell${activeView === 'Events' && eventsView === 'Calendar' ? ' calendar-app-shell' : ''}`}>
+    <div className={`app-shell${activeView === 'Events' && eventsView === 'Calendar' ? ' calendar-app-shell' : ''}${ultraFocus ? ' ultra-focus-app-shell' : ''}`}>
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Check size={15} strokeWidth={3} /></div><span>{workspaceName}</span></div>
         <nav className="main-nav" aria-label="Main navigation">
@@ -1723,6 +1734,7 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
         )}
 
       </main>
+      {ultraFocus && <button className="ultra-focus-exit" onClick={() => setUltraFocus(false)}><X size={14} /> Exit ultra focus</button>}
 
       {showTaskForm && <div className="modal-backdrop task-editor-overlay" onMouseDown={cancelTaskForm}>
         <div className="task-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="task-editor-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -1795,6 +1807,10 @@ export function ProgressApp({ user, onSignOut }: { user: User; onSignOut: () => 
             </div>
           </div>
           <label>Color scheme<div className="scheme-options">{(['Blue', 'Green', 'Purple', 'Amber'] as const).map((color) => <button key={color} className={accent === color ? `scheme active ${color.toLowerCase()}` : `scheme ${color.toLowerCase()}`} onClick={() => setAccent(color)} aria-label={`${color} color scheme`} title={color} />)}</div></label>
+          <section className="settings-widget-section" aria-labelledby="settings-ultra-focus-title">
+            <div className="settings-widget-heading"><h3 id="settings-ultra-focus-title">Ultra focus</h3><p>Hide the navigation and all other pages. Show only the Goals page.</p></div>
+            <div className="settings-widget-options settings-ultra-focus-options"><label><input type="checkbox" checked={ultraFocus} onChange={(event) => setUltraFocus(event.target.checked)} /><span>Ultra focus</span></label></div>
+          </section>
           <section className="settings-widget-section" aria-labelledby="settings-home-widgets-title">
             <div className="settings-widget-heading"><h3 id="settings-home-widgets-title">Home widgets</h3><p>Choose which sections appear on your Home page.</p></div>
             <div className="settings-widget-options">{homeWidgetOptions.map((widget) => <label key={widget.key}><input type="checkbox" checked={homeWidgets[widget.key]} onChange={(event) => setHomeWidgets({ ...homeWidgets, [widget.key]: event.target.checked })} /><span>{widget.label}</span></label>)}</div>
